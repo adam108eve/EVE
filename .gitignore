@@ -61,3 +61,8 @@ dev.db
 dev.db-journal
 
 /supabase/.temp/
+
+supoclip/
+.env
+node_modules/
+.next/
