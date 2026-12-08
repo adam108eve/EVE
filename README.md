@@ -7,6 +7,7 @@ ADAM's hackathon platform, built with Next.js 16 and Supabase Postgres and Stora
 - **Supabase Postgres** is the shared relational database. Queries use `@supabase/supabase-js` from server-only code.
 - **Supabase Storage** holds ZIP uploads in a private bucket. The service role key is used only by server code and must never use a `NEXT_PUBLIC_` variable name.
 - **Supabase Postgres** also stores shared rate-limit counters.
+- **Razorpay Standard Checkout** handles paid hackathon registration. Fees are set per hackathon in INR; free events continue to register without checkout.
 - Passwords and app sessions are still managed by this application and stored in the Supabase `users` table. Supabase Auth is not enabled, so current login behavior is preserved.
 - Multiple developers should work from the same Git repository and use the same Supabase development/staging project. Use separate Supabase branches or projects for schema changes that should not affect teammates. Do not point local development at production data.
 
@@ -15,7 +16,8 @@ ADAM's hackathon platform, built with Next.js 16 and Supabase Postgres and Stora
 1. Create a Supabase project. The SQL migration creates the tables, transaction-safe RPCs, and a **private** Storage bucket named `submissions`.
 2. Copy `env.example` to `.env` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Both are used only by server code; never expose the service key through a `NEXT_PUBLIC_` variable or commit it.
 3. Set a unique `JWT_SECRET` of at least 32 characters, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` (at least 12 characters).
-4. Install dependencies, sign in to the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started), and link the project before applying migrations from `supabase/migrations/`:
+4. To accept payments, configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and a distinct `RAZORPAY_WEBHOOK_SECRET` in the server environment. Use Razorpay Test Mode keys until test checkout and webhook deliveries have been verified.
+5. Install dependencies, sign in to the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started), and link the project before applying migrations from `supabase/migrations/`:
 
    ```bash
    npm install
@@ -27,6 +29,8 @@ ADAM's hackathon platform, built with Next.js 16 and Supabase Postgres and Stora
    ```
 
 The `db:seed` command creates or promotes only the configured admin; it does not add sample hackathons or announcements. Teammates need access to the Supabase organization/project and the same project URL/key in their local environment to share the database. Use a development or staging project for local work rather than pointing developer machines at production. Existing local SQLite records and files under `uploads/` are not copied automatically.
+
+For Razorpay, add a webhook in the Razorpay Dashboard targeting `/api/webhooks/razorpay` and enable `payment.captured`. Set the webhook secret separately from the API key secret. The app verifies the Checkout signature and confirms the captured payment amount and order on the server before registering a participant; the webhook is the recovery path if the browser callback is interrupted. Razorpay API secrets must remain server-side.
 
 Production builds use Next.js's Webpack bundler because Turbopack currently exits during CSS processing in this environment; development continues to use Turbopack.
 

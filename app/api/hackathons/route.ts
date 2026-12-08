@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status");
 
     const supabase = supabaseAdmin();
-    let query = supabase.from("hackathons").select("id, title, description, startAt, endAt, status, totalSlots, maxRealParticipants, resultsPublished").order("startAt", { ascending: true });
+    let query = supabase.from("hackathons").select("id, title, description, startAt, endAt, status, totalSlots, maxRealParticipants, registrationFeePaise, resultsPublished").order("startAt", { ascending: true });
     if (status && ["UPCOMING", "LIVE", "ENDED"].includes(status)) query = query.eq("status", status as "UPCOMING" | "LIVE" | "ENDED");
     const [{ data: hackathons, error }, { data: counts, error: countError }] = await Promise.all([
       query,

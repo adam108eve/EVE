@@ -21,11 +21,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof Error) {
-      const msg = ["NOT_FOUND", "ENDED", "ALREADY_REGISTERED", "FULL"].find((code) => error.message.includes(code)) ?? error.message;
+      const msg = ["NOT_FOUND", "ENDED", "ALREADY_REGISTERED", "FULL", "PAYMENT_REQUIRED"].find((code) => error.message.includes(code)) ?? error.message;
       if (msg === "NOT_FOUND") return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
       if (msg === "ENDED") return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
       if (msg === "ALREADY_REGISTERED") return NextResponse.json({ error: "Already registered." }, { status: 409 });
       if (msg === "FULL") return NextResponse.json({ error: "Registrations full." }, { status: 409 });
+      if (msg === "PAYMENT_REQUIRED") return NextResponse.json({ error: "Payment is required to register for this hackathon." }, { status: 402 });
     }
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });

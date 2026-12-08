@@ -21,9 +21,13 @@ export const hackathonSchema = z.object({
   status: z.enum(["UPCOMING", "LIVE", "ENDED"]),
   totalSlots: z.number().int().min(1).max(10000).default(100),
   maxRealParticipants: z.number().int().min(1).max(100).default(5),
+  registrationFeePaise: z.number().int().min(0).max(100_000_000).default(0),
 }).refine((value) => new Date(value.endAt) >= new Date(value.startAt), {
   message: "End time must be after start time.",
   path: ["endAt"],
+}).refine((value) => value.registrationFeePaise === 0 || value.registrationFeePaise >= 100, {
+  message: "Registration must be free or at least ₹1.00.",
+  path: ["registrationFeePaise"],
 });
 
 export const submissionSchema = z.object({

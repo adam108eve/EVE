@@ -29,6 +29,7 @@ export default async function EditHackathonPage({ params }: Props) {
           status: hackathon.status,
           totalSlots: hackathon.totalSlots,
           maxRealParticipants: hackathon.maxRealParticipants,
+          registrationFeePaise: hackathon.registrationFeePaise,
         }}
       />
     </div>

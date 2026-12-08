@@ -15,6 +15,7 @@ interface HackathonFormProps {
     status: string;
     totalSlots: number;
     maxRealParticipants: number;
+    registrationFeePaise: number;
   };
   isEdit?: boolean;
 }
@@ -30,6 +31,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
     status: initialData?.status ?? "UPCOMING",
     totalSlots: initialData?.totalSlots ?? 100,
     maxRealParticipants: initialData?.maxRealParticipants ?? 5,
+    registrationFeeRupees: initialData ? initialData.registrationFeePaise / 100 : 0,
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -45,6 +47,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
       endAt: new Date(form.endAt).toISOString(),
       totalSlots: Number(form.totalSlots),
       maxRealParticipants: Number(form.maxRealParticipants),
+      registrationFeePaise: Math.round(Number(form.registrationFeeRupees) * 100),
     };
 
     try {
@@ -110,7 +113,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1.5">Status</label>
               <select value={form.status} onChange={e => setForm({...form, status: e.target.value})} className={inputClass}>
@@ -126,6 +129,11 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1.5">Max Real Participants</label>
               <input type="number" min={1} max={100} required value={form.maxRealParticipants} onChange={e => setForm({...form, maxRealParticipants: Number(e.target.value)})} className={inputClass} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1.5">Registration Fee (₹)</label>
+              <input type="number" min={0} max={1000000} step="0.01" required value={form.registrationFeeRupees} onChange={e => setForm({...form, registrationFeeRupees: Number(e.target.value)})} className={inputClass} />
+              <p className="text-xs text-gray-500 mt-1">Set 0 for free registration. Razorpay requires paid orders of at least ₹1.</p>
             </div>
           </div>
 

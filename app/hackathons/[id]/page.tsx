@@ -69,6 +69,11 @@ export default async function HackathonDetailPage({ params }: Props) {
               <span className="text-gray-400 text-sm">
                 {registrationCount} / {hackathon.maxRealParticipants} participants
               </span>
+              <span className="text-gray-300 text-sm">
+                {hackathon.registrationFeePaise === 0
+                  ? "Free registration"
+                  : `Registration: ₹${(hackathon.registrationFeePaise / 100).toFixed(2)}`}
+              </span>
 
               {registration ? (
                 <div className="flex items-center gap-2">
@@ -97,7 +102,7 @@ export default async function HackathonDetailPage({ params }: Props) {
                   Registrations Full
                 </span>
               ) : session ? (
-                <RegisterButton hackathonId={id} status={hackathon.status} />
+                <RegisterButton hackathonId={id} status={hackathon.status} registrationFeePaise={hackathon.registrationFeePaise} />
               ) : (
                 <Link
                   href={`/login?redirect=/hackathons/${id}`}
