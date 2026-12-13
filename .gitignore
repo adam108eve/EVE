@@ -45,3 +45,5 @@ next-env.d.ts
 /uploads
 /prisma/*.db
 /prisma/*.db-journal
+/supabase/.temp/
+/supoclip/

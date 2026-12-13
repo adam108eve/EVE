@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
         status: true,
         totalSlots: true,
         maxRealParticipants: true,
+        registrationFeePaise: true,
         resultsPublished: true,
         _count: { select: { registrations: true } },
       },

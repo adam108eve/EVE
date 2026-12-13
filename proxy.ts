@@ -15,7 +15,8 @@ function sessionCookieOptions(maxAge: number) {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith("/api/") && !isSameOriginRequest(req.method, req.headers.get("origin"), req.url)) {
+  const razorpayWebhook = pathname === "/api/webhooks/razorpay";
+  if (pathname.startsWith("/api/") && !razorpayWebhook && !isSameOriginRequest(req.method, req.headers.get("origin"), req.url)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, {
       status: 403,
       headers: { "Cache-Control": "no-store" },

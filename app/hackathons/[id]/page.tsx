@@ -62,6 +62,9 @@ export default async function HackathonDetailPage({ params }: Props) {
                 {new Date(hackathon.startAt).toLocaleDateString("en-IN", { dateStyle: "long" })} –{" "}
                 {new Date(hackathon.endAt).toLocaleDateString("en-IN", { dateStyle: "long" })}
               </p>
+              <p className="text-gray-400 text-sm mt-1">
+                Registration: {hackathon.registrationFeePaise > 0 ? `₹${(hackathon.registrationFeePaise / 100).toFixed(2)}` : "Free"}
+              </p>
             </div>
 
             <div className="flex flex-col items-end gap-2">
@@ -96,7 +99,7 @@ export default async function HackathonDetailPage({ params }: Props) {
                   Registrations Full
                 </span>
               ) : session ? (
-                <RegisterButton hackathonId={id} status={hackathon.status} />
+                <RegisterButton hackathonId={id} status={hackathon.status} registrationFeePaise={hackathon.registrationFeePaise} />
               ) : (
                 <Link
                   href={`/login?redirect=/hackathons/${id}`}

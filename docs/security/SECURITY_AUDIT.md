@@ -9,7 +9,7 @@ Reviewed all tracked application, library, Prisma, Supabase SQL, and project con
 - Next.js 16.4.6, TypeScript, React 19, Prisma 6, PostgreSQL on Supabase, Supabase Auth and private Storage; AWS S3 remains in compatibility code for legacy files.
 - Auth uses Supabase access/refresh tokens in `HttpOnly`, `SameSite=Strict` cookies and optional `Secure`; `lib/auth.ts` validates tokens with Supabase and reads the current role from PostgreSQL.
 - API schemas use Zod. Admin handlers perform DB-backed `ADMIN` checks. Participant submission lookups are scoped by user and hackathon. Registration has a unique `(userId, hackathonId)` constraint.
-- Uploads use server-side storage credentials, a private bucket, a 50 MiB selected-file limit, `.zip` extension and ZIP local-header signature checks. Upload rate limiting uses an atomic Postgres counter and HMAC-keyed request identity.
+- Uploads use server-side storage credentials, a private bucket, a 50 MiB selected-file limit, `.zip` extension and ZIP central-directory checks that reject traversal paths, symlinks, encryption, unsupported compression, ZIP64, and suspicious expansion. Upload rate limiting uses an atomic Postgres counter and HMAC-keyed request identity.
 - `supabase/secure.sql` enables RLS and makes the submissions bucket private. The server Prisma connection is intentionally privileged; the setup SQL additionally grants `CREATEDB`.
 - No external URL-fetching functionality, archive extraction, shell execution, client database SDK, CI workflow, or dependency update configuration was present at review start.
 

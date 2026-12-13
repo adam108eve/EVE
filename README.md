@@ -20,15 +20,16 @@ ADAM's hackathon platform, built with Next.js 16 and Supabase. Supabase provides
 
    Keep `SUPABASE_SERVICE_ROLE_KEY` and database URLs server-side only. Never prefix them with `NEXT_PUBLIC_` or put them in browser code.
 4. Enable email/password sign-in in Supabase Auth. Set the production site URL and allowed redirect URLs in Supabase Auth. If email confirmation is enabled, registration shows a check-your-email message; the user must confirm before signing in.
-5. Install dependencies and create/update the Supabase schema and seed the admin and sample hackathon:
+5. To enable paid registration, configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and a separate `RAZORPAY_WEBHOOK_SECRET` in the server environment. Start with Razorpay Test Mode keys and configure a webhook for `/api/webhooks/razorpay` with the `payment.captured` event. Free hackathons continue to register without checkout.
+6. Install dependencies and create/update the Supabase schema and seed the admin and sample hackathon:
 
    ```bash
    npm install
    npm run setup
    ```
 
-6. After setup, run `supabase/secure.sql` in the Supabase SQL Editor as the project owner. This enables RLS on app tables and creates the private submissions bucket; the Prisma role intentionally cannot manage Supabase's Storage schema.
-7. Start the local app:
+7. After setup, run `supabase/secure.sql` in the Supabase SQL Editor as the project owner. This enables RLS on app tables and creates the private submissions bucket; the Prisma role intentionally cannot manage Supabase's Storage schema.
+8. Start the local app:
 
    ```bash
    npm run dev
@@ -45,6 +46,7 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with the admin cred
 - Supabase Storage bucket `submissions` is private and restricted to ZIP uploads up to 50 MB. Only server routes with the service key access it; participant downloads are not public. The admin download route checks the current database role.
 - App tables have RLS enabled with no browser-role policies. The browser should call the Next.js app routes; keep database credentials and the service key on the server.
 - Login, registration, and upload limits use an atomic rate-limit table in Supabase Postgres. The table stores keyed hashes of rate-limit keys rather than raw IP addresses; the server-only Supabase service key is used as the HMAC key.
+- Paid registration uses Razorpay orders, verifies checkout signatures and captured amounts server-side, completes registrations transactionally against the seat limit, and uses a signed `payment.captured` webhook for recovery. If payment succeeds after seats fill or the fee changes, the app requests a refund and reports when manual follow-up is needed.
 - HTTPS must be enabled on the deployed app so production cookies are secure. Rotate Supabase secrets if exposed, and do not commit `.env`.
 
 This app currently uses custom server-side authorization with Prisma. Do not add direct browser queries to app tables without adding and reviewing user-specific RLS policies. Supabase's service key bypasses RLS, so the server routes must keep their explicit user and admin authorization checks.
@@ -58,4 +60,5 @@ New ZIP uploads go to private Supabase Storage. Existing rows that point to loca
 - Set all values above in the Node.js host's server environment. Do not expose Supabase secrets to the browser.
 - Use Supabase's pooled connection URL for serverless application traffic and a direct/session connection for Prisma schema changes.
 - Configure Supabase Auth email delivery and production redirect URLs before opening registration.
+- Keep Razorpay API and webhook secrets server-side, configure `payment.captured`, and complete a Test Mode payment and refund-path check before enabling paid events.
 - Back up the Supabase project and review database migrations before applying schema changes to production.

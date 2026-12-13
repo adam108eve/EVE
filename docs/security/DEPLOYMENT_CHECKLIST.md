@@ -5,6 +5,7 @@
 - [ ] Use supported Node.js LTS and a clean `npm ci` from committed `package-lock.json`.
 - [ ] Pass lint, security regression tests, production build, CodeQL, Gitleaks, and dependency audit. Resolve all high/critical advisories or document an approved exception.
 - [ ] Configure `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` as server-side secrets. Never use `NEXT_PUBLIC_` for privileged values.
+- [ ] For paid registration, configure separate Razorpay API and webhook secrets, allow the checkout domains required by CSP, and verify captured payment, duplicate webhook, full-capacity refund, and webhook recovery behavior in Test Mode.
 - [ ] Use a dedicated database runtime role, TLS connections, least privilege, and restrict network access. Review the `BYPASSRLS` and `CREATEDB` grants in `supabase/prisma-role.sql`; do not expose migration credentials to the runtime unnecessarily.
 - [ ] Run reviewed schema migrations through a controlled change process with a verified backup. Avoid `prisma db push` against production without review.
 - [ ] Enable RLS on all application tables and verify the `submissions` bucket is private with the intended size/type constraints. Verify no public read/list policy exists.

@@ -22,6 +22,15 @@ enum HackathonStatus {
   ENDED
 }
 
+enum RegistrationPaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUND_REQUIRED
+  REFUNDING
+  REFUNDED
+}
+
 model User {
   id           String   @id @default(cuid())
   authUserId   String?  @unique
@@ -33,6 +42,7 @@ model User {
   createdAt    DateTime @default(now())
 
   registrations Registration[]
+  paymentOrders RegistrationPaymentOrder[]
 }
 
 model Hackathon {
@@ -45,6 +55,7 @@ model Hackathon {
   status              HackathonStatus @default(UPCOMING)
   totalSlots          Int             @default(100)
   maxRealParticipants Int             @default(5)
+  registrationFeePaise Int            @default(0)
   resultsPublished    Boolean         @default(false)
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
@@ -52,6 +63,7 @@ model Hackathon {
   registrations    Registration[]
   leaderboard      LeaderboardEntry[]
   announcements    Announcement[]
+  paymentOrders    RegistrationPaymentOrder[]
 }
 
 model Registration {
@@ -113,4 +125,27 @@ model RateLimitBucket {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+model RegistrationPaymentOrder {
+  id          String                    @id @default(cuid())
+  userId      String
+  hackathonId String
+  orderId     String                    @unique
+  paymentId   String?                   @unique
+  amountPaise Int
+  currency    String                    @default("INR")
+  status      RegistrationPaymentStatus @default(CREATED)
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Restrict)
+
+  @@index([userId, hackathonId, createdAt])
+}
+
+model RazorpayWebhookEvent {
+  eventId   String   @id
+  createdAt DateTime @default(now())
 }

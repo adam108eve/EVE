@@ -21,6 +21,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       const hackathon = await tx.hackathon.findUnique({ where: { id: hackathonId } });
       if (!hackathon) throw new Error("NOT_FOUND");
       if (hackathon.status === "ENDED") throw new Error("ENDED");
+      if (hackathon.registrationFeePaise > 0) throw new Error("PAYMENT_REQUIRED");
 
       // Check if already registered
       const existing = await tx.registration.findUnique({
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (msg === "ENDED") return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
       if (msg === "ALREADY_REGISTERED") return NextResponse.json({ error: "Already registered." }, { status: 409 });
       if (msg === "FULL") return NextResponse.json({ error: "Registrations full." }, { status: 409 });
+      if (msg === "PAYMENT_REQUIRED") return NextResponse.json({ error: "Payment is required to register for this hackathon." }, { status: 402 });
     }
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });

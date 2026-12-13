@@ -15,6 +15,7 @@ interface HackathonFormProps {
     status: string;
     totalSlots: number;
     maxRealParticipants: number;
+    registrationFeePaise: number;
   };
   isEdit?: boolean;
 }
@@ -30,6 +31,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
     status: initialData?.status ?? "UPCOMING",
     totalSlots: initialData?.totalSlots ?? 100,
     maxRealParticipants: initialData?.maxRealParticipants ?? 5,
+    registrationFeeRupees: initialData ? String(initialData.registrationFeePaise / 100) : "0",
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -45,6 +47,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
       endAt: new Date(form.endAt).toISOString(),
       totalSlots: Number(form.totalSlots),
       maxRealParticipants: Number(form.maxRealParticipants),
+      registrationFeePaise: Math.round(Number(form.registrationFeeRupees) * 100),
     };
 
     try {
@@ -127,6 +130,11 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
               <label className="block text-sm font-medium text-gray-300 mb-1.5">Max Real Participants</label>
               <input type="number" min={1} max={100} required value={form.maxRealParticipants} onChange={e => setForm({...form, maxRealParticipants: Number(e.target.value)})} className={inputClass} />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">Registration Fee (INR, 0 for free)</label>
+            <input type="number" min={0} max={1000000} step="0.01" required value={form.registrationFeeRupees} onChange={e => setForm({...form, registrationFeeRupees: e.target.value})} className={inputClass} />
           </div>
 
           <button type="submit" disabled={loading} className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-semibold py-2.5 rounded-lg transition-colors">
