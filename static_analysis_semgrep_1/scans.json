@@ -1,0 +1,131 @@
+{
+  "outputDir": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1",
+  "rawDir": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw",
+  "reposPath": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/repos",
+  "mode": "run-all",
+  "pro": false,
+  "excludePattern": "static_analysis_semgrep_1",
+  "maxTargetBytes": 0,
+  "scans": [
+    {
+      "lang": "all",
+      "ruleset": "p/owasp-top-ten",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-owasp-top-ten.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-owasp-top-ten.sarif",
+      "findings": 0,
+      "filesScanned": 78,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "all",
+      "ruleset": "p/secrets",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-secrets.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-secrets.sarif",
+      "findings": 0,
+      "filesScanned": 78,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "all",
+      "ruleset": "p/security-audit",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-security-audit.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-security-audit.sarif",
+      "findings": 0,
+      "filesScanned": 78,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "all",
+      "ruleset": "https://github.com/trailofbits/semgrep-rules",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-trailofbits-semgrep-rules.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-trailofbits-semgrep-rules.sarif",
+      "findings": 0,
+      "filesScanned": 78,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "all",
+      "ruleset": "https://github.com/elttam/semgrep-rules",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-elttam-semgrep-rules.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-elttam-semgrep-rules.sarif",
+      "findings": 2,
+      "filesScanned": 78,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "all",
+      "ruleset": "https://github.com/apiiro/malicious-code-ruleset",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-apiiro-malicious-code-ruleset.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/all-apiiro-malicious-code-ruleset.sarif",
+      "findings": 0,
+      "filesScanned": 54,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "github_actions",
+      "ruleset": "p/github-actions",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/github_actions-github-actions.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/github_actions-github-actions.sarif",
+      "findings": 0,
+      "filesScanned": 2,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "javascript",
+      "ruleset": "p/nextjs",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-nextjs.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-nextjs.sarif",
+      "findings": 0,
+      "filesScanned": 0,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "javascript",
+      "ruleset": "p/nodejs",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-nodejs.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-nodejs.sarif",
+      "findings": 0,
+      "filesScanned": 26,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "javascript",
+      "ruleset": "p/react",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-react.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-react.sarif",
+      "findings": 0,
+      "filesScanned": 26,
+      "partial": false,
+      "exitCode": 0
+    },
+    {
+      "lang": "javascript",
+      "ruleset": "p/typescript",
+      "json": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-typescript.json",
+      "sarif": "C:/Users/Dell/Desktop/projects/ADAM/EVE-main/static_analysis_semgrep_1/raw/javascript-typescript.sarif",
+      "findings": 0,
+      "filesScanned": 26,
+      "partial": false,
+      "exitCode": 0
+    }
+  ],
+  "failed": [],
+  "skipped": [],
+  "alsoShared": [],
+  "unscoped": [
+    "github_actions"
+  ],
+  "coveredNothing": [
+    "javascript/p/nextjs"
+  ],
+  "oversized": []
+}

@@ -1,6 +1,7 @@
 import { decodeJwt } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAuthErrorStatus, refreshSupabaseSession } from "@/lib/supabase-auth";
+import { isSameOriginRequest } from "@/lib/requestSecurity";
 
 function sessionCookieOptions(maxAge: number) {
   return {
@@ -13,6 +14,14 @@ function sessionCookieOptions(maxAge: number) {
 }
 
 export async function proxy(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  if (pathname.startsWith("/api/") && !isSameOriginRequest(req.method, req.headers.get("origin"), req.url)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, {
+      status: 403,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
   const accessToken = req.cookies.get("session")?.value;
   const refreshToken = req.cookies.get("refresh_token")?.value;
   let response: NextResponse;
@@ -51,7 +60,6 @@ export async function proxy(req: NextRequest) {
     response = NextResponse.next();
   }
 
-  const { pathname } = req.nextUrl;
   const protectedPage = pathname.startsWith("/admin") || pathname.startsWith("/dashboard") ||
     (pathname.startsWith("/hackathons/") && pathname.includes("/submit"));
   const requestHasSession = Boolean(req.cookies.get("session")?.value);

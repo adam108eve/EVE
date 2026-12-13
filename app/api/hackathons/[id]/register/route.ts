@@ -13,6 +13,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id: hackathonId } = await params;
 
     const result = await prisma.$transaction(async (tx) => {
+      // Serialize capacity checks for one hackathon so simultaneous requests
+      // cannot all observe the same free slot and exceed the participant cap.
+      await tx.$queryRaw`SELECT "id" FROM "Hackathon" WHERE "id" = ${hackathonId} FOR UPDATE`;
+
       // Check hackathon exists and is LIVE or UPCOMING
       const hackathon = await tx.hackathon.findUnique({ where: { id: hackathonId } });
       if (!hackathon) throw new Error("NOT_FOUND");

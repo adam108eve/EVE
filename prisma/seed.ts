@@ -56,7 +56,7 @@ async function main() {
   console.log("✅ Sample announcement created.");
 
   console.log("\n🎉 Seeding complete!");
-  console.log(`\n   Admin Login:\n   Email:    ${adminEmail}\n   Password: ${adminPassword}\n`);
+  console.log("\n   Admin account seeded. Use the configured credentials to sign in.\n");
 }
 
 main()

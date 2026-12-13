@@ -59,33 +59,39 @@ export async function POST(req: NextRequest, { params }: Params) {
     const validation = validateZip(buffer, file.name, buffer.length);
     if (!validation.valid) return NextResponse.json({ error: validation.error }, { status: 400 });
 
-    // Delete old zip if re-uploading
-    if (registration.submission?.zipPath) {
-      await deleteFile(registration.submission.zipPath);
+    const { relativePath, size } = await uploadFile(hackathonId, buffer, file.name);
+    let submission;
+    try {
+      submission = await prisma.submission.upsert({
+        where: { registrationId: registration.id },
+        create: {
+          registrationId: registration.id,
+          title: parsed.data.title,
+          description: parsed.data.description,
+          repoUrl: parsed.data.repoUrl || null,
+          zipPath: relativePath,
+          zipSize: size,
+          submittedAt: new Date(),
+        },
+        update: {
+          title: parsed.data.title,
+          description: parsed.data.description,
+          repoUrl: parsed.data.repoUrl || null,
+          zipPath: relativePath,
+          zipSize: size,
+          submittedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      await deleteFile(relativePath);
+      throw error;
     }
 
-    const { relativePath, size } = await uploadFile(hackathonId, buffer, file.name);
-
-    const submission = await prisma.submission.upsert({
-      where: { registrationId: registration.id },
-      create: {
-        registrationId: registration.id,
-        title: parsed.data.title,
-        description: parsed.data.description,
-        repoUrl: parsed.data.repoUrl || null,
-        zipPath: relativePath,
-        zipSize: size,
-        submittedAt: new Date(),
-      },
-      update: {
-        title: parsed.data.title,
-        description: parsed.data.description,
-        repoUrl: parsed.data.repoUrl || null,
-        zipPath: relativePath,
-        zipSize: size,
-        submittedAt: new Date(),
-      },
-    });
+    // Keep the previous upload intact until the replacement is safely stored
+    // and its database reference has been committed.
+    if (registration.submission?.zipPath && registration.submission.zipPath !== relativePath) {
+      await deleteFile(registration.submission.zipPath);
+    }
 
     return NextResponse.json(submission, { status: 201 });
   } catch (error) {

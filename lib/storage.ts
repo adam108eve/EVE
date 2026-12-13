@@ -1,7 +1,8 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import { nanoid } from "nanoid";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { resolveLocalStoragePath } from "@/lib/localStoragePath";
 
 const MAX_SIZE = 50 * 1024 * 1024;
 const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
@@ -81,7 +82,7 @@ export async function deleteFile(relativePath: string): Promise<void> {
       await s3.send(new DeleteObjectCommand({ Bucket: legacyAwsBucket, Key: relativePath.slice(3) }));
       return;
     }
-    if (!relativePath.startsWith("s3:")) await fs.unlink(path.join(process.cwd(), relativePath));
+    if (!relativePath.startsWith("s3:")) await fs.unlink(resolveLocalStoragePath(relativePath));
   } catch (error) {
     console.error("Could not delete superseded submission:", error);
   }
@@ -101,11 +102,11 @@ export async function getFileBuffer(relativePath: string): Promise<Buffer> {
     if (!response.Body) throw new Error("S3 returned an empty object.");
     return Buffer.from(await response.Body.transformToByteArray());
   }
-  return fs.readFile(path.join(process.cwd(), relativePath));
+  return fs.readFile(resolveLocalStoragePath(relativePath));
 }
 
 export function getAbsolutePath(relativePath: string): string {
-  return path.join(process.cwd(), relativePath);
+  return resolveLocalStoragePath(relativePath);
 }
 
 export function validateZip(

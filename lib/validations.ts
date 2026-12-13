@@ -48,5 +48,5 @@ export const rankAssignmentSchema = z.object({
       displayName: z.string().min(1),
       score: z.number().min(0).max(100),
     })
-  ),
+  ).max(10000),
 });
