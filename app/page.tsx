@@ -31,7 +31,6 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="relative mx-auto w-full max-w-xl lg:ml-auto" aria-label="Top 20 percent achievement preview">
-            <div className="absolute -inset-8 rounded-full bg-amber-500/[0.07] blur-3xl" />
             <div className="relative overflow-hidden rounded-[2rem] border border-white/[0.09] bg-gradient-to-br from-stone-900 via-[#15130e] to-stone-950 p-6 shadow-2xl shadow-black/40 sm:p-8">
               <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full border border-amber-400/10" />
               <div className="absolute -right-8 -top-12 h-40 w-40 rounded-full border border-amber-400/[0.08]" />
