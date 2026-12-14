@@ -26,7 +26,7 @@ export async function completePaidRegistration(payment: CapturedPayment) {
     if (attempt.status !== "CREATED") throw new Error("PAYMENT_NOT_OPEN");
 
     // Serialize seat checks across both free and paid registrations.
-    await tx.$queryRaw`SELECT "id" FROM "Hackathon" WHERE "id" = ${attempt.hackathonId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "hackathons" WHERE "id" = ${attempt.hackathonId} FOR UPDATE`;
     const hackathon = await tx.hackathon.findUnique({ where: { id: attempt.hackathonId } });
     if (!hackathon) throw new Error("NOT_FOUND");
     if (hackathon.registrationFeePaise !== attempt.amountPaise) throw new Error("FEE_CHANGED");

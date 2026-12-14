@@ -14,16 +14,16 @@ export async function rateLimit(
 ): Promise<{ allowed: boolean; remaining: number }> {
   const hashedKey = digestKey(key);
   const rows = await prisma.$queryRaw<Array<{ count: number }>>`
-    INSERT INTO "RateLimitBucket" ("key", "count", "resetAt")
+    INSERT INTO "rate_limit_counters" ("key", "count", "reset_at")
     VALUES (${hashedKey}, 1, NOW() + (${windowMs} * INTERVAL '1 millisecond'))
     ON CONFLICT ("key") DO UPDATE SET
       "count" = CASE
-        WHEN "RateLimitBucket"."resetAt" <= NOW() THEN 1
-        ELSE "RateLimitBucket"."count" + 1
+        WHEN "rate_limit_counters"."reset_at" <= NOW() THEN 1
+        ELSE "rate_limit_counters"."count" + 1
       END,
-      "resetAt" = CASE
-        WHEN "RateLimitBucket"."resetAt" <= NOW() THEN NOW() + (${windowMs} * INTERVAL '1 millisecond')
-        ELSE "RateLimitBucket"."resetAt"
+      "reset_at" = CASE
+        WHEN "rate_limit_counters"."reset_at" <= NOW() THEN NOW() + (${windowMs} * INTERVAL '1 millisecond')
+        ELSE "rate_limit_counters"."reset_at"
       END
     RETURNING "count"
   `;
