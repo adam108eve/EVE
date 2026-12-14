@@ -29,6 +29,7 @@ async function resolveSession(accessToken: string): Promise<JWTPayload | null> {
   const user = await prisma.user.findUnique({ where: { authUserId: authUser.id } });
   if (!user) return null;
   // Database roles are authoritative, so demotions take effect immediately.
+  if (user.role !== "USER" && user.role !== "ADMIN") return null;
   return { sub: user.id, email: user.email, role: user.role, name: user.name };
 }
 

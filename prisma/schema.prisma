@@ -1,25 +1,11 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
-}
-
-enum Role {
-  USER
-  ADMIN
-}
-
-enum HackathonStatus {
-  UPCOMING
-  LIVE
-  ENDED
 }
 
 enum RegistrationPaymentStatus {
@@ -31,100 +17,117 @@ enum RegistrationPaymentStatus {
   REFUNDED
 }
 
+// These models map to the existing lowercase Supabase tables. Keeping the
+// mappings preserves existing account, event, registration, and submission data.
 model User {
-  id           String   @id @default(cuid())
-  authUserId   String?  @unique
-  name         String
-  email        String   @unique
-  passwordHash String?
-  role         Role     @default(USER)
-  college      String?
-  createdAt    DateTime @default(now())
+  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  authUserId    String?  @unique
+  name          String
+  email         String   @unique
+  passwordHash  String?
+  role          String   @default("USER")
+  college       String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
 
   registrations Registration[]
   paymentOrders RegistrationPaymentOrder[]
+
+  @@map("users")
 }
 
 model Hackathon {
-  id                  String          @id @default(cuid())
-  title               String
-  description         String
-  rules               String
-  startAt             DateTime
-  endAt               DateTime
-  status              HackathonStatus @default(UPCOMING)
-  totalSlots          Int             @default(100)
-  maxRealParticipants Int             @default(5)
-  registrationFeePaise Int            @default(0)
-  resultsPublished    Boolean         @default(false)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  id                   String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  title                String
+  description          String
+  rules                String
+  startAt              DateTime @db.Timestamptz(6)
+  endAt                DateTime @db.Timestamptz(6)
+  status               String   @default("UPCOMING")
+  totalSlots           Int      @default(100)
+  maxRealParticipants  Int      @default(5)
+  registrationFeePaise Int      @default(0)
+  resultsPublished     Boolean  @default(false)
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
-  registrations    Registration[]
-  leaderboard      LeaderboardEntry[]
-  announcements    Announcement[]
-  paymentOrders    RegistrationPaymentOrder[]
+  registrations Registration[]
+  leaderboard   LeaderboardEntry[]
+  announcements Announcement[]
+  paymentOrders RegistrationPaymentOrder[]
+
+  @@map("hackathons")
 }
 
 model Registration {
-  id          String   @id @default(cuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   userId      String
   hackathonId String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
 
-  user       User      @relation(fields: [userId], references: [id])
-  hackathon  Hackathon @relation(fields: [hackathonId], references: [id])
-  submission Submission?
-  leaderboardEntries LeaderboardEntry[]
+  user                User                    @relation(fields: [userId], references: [id])
+  hackathon           Hackathon               @relation(fields: [hackathonId], references: [id])
+  submission          Submission?
+  leaderboardEntries  LeaderboardEntry[]
 
   @@unique([userId, hackathonId])
+  @@index([hackathonId], map: "registrations_hackathon_idx")
+  @@map("registrations")
 }
 
 model Submission {
-  id             String   @id @default(cuid())
+  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   registrationId String   @unique
   title          String
   description    String
   repoUrl        String?
   zipPath        String
   zipSize        Int
-  submittedAt    DateTime @default(now())
+  submittedAt    DateTime @default(now()) @db.Timestamptz(6)
   score          Float?
   adminFeedback  String?
 
   registration Registration @relation(fields: [registrationId], references: [id])
+
+  @@map("submissions")
 }
 
 model LeaderboardEntry {
-  id             String  @id @default(cuid())
+  id             String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   hackathonId    String
   rank           Int
   registrationId String?
   displayName    String
   score          Float
+  isPlaceholder  Boolean @default(false)
 
   hackathon    Hackathon     @relation(fields: [hackathonId], references: [id])
   registration Registration? @relation(fields: [registrationId], references: [id])
 
   @@unique([hackathonId, rank])
+  @@index([hackathonId, rank], map: "leaderboard_hackathon_rank_idx")
+  @@map("leaderboard_entries")
 }
 
 model Announcement {
-  id          String    @id @default(cuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   hackathonId String?
   title       String
   body        String
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
 
-  hackathon Hackathon? @relation(fields: [hackathonId], references: [id])
+  hackathon Hackathon? @relation(fields: [hackathonId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([createdAt(sort: Desc)], map: "announcements_created_idx")
+  @@map("announcements")
 }
 
 model RateLimitBucket {
   key     String   @id
   count   Int
-  resetAt DateTime
+  resetAt DateTime @map("reset_at") @db.Timestamptz(6)
 
   @@index([resetAt])
+  @@map("rate_limit_counters")
 }
 
 model RegistrationPaymentOrder {
@@ -136,16 +139,19 @@ model RegistrationPaymentOrder {
   amountPaise Int
   currency    String                    @default("INR")
   status      RegistrationPaymentStatus @default(CREATED)
-  createdAt   DateTime                  @default(now())
-  updatedAt   DateTime                  @updatedAt
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime                  @updatedAt @db.Timestamptz(6)
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
   hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Restrict)
 
   @@index([userId, hackathonId, createdAt])
+  @@map("registration_payment_orders")
 }
 
 model RazorpayWebhookEvent {
   eventId   String   @id
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("razorpay_webhook_events")
 }
