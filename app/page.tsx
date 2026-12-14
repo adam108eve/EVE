@@ -42,14 +42,7 @@ export default async function HomePage() {
                 </div>
 
                 <div className="mt-9 flex items-center gap-5">
-                  <div className="relative flex h-[5.25rem] w-[5.25rem] shrink-0 items-center justify-center rounded-[1.65rem] border border-amber-300/25 bg-gradient-to-br from-amber-300/20 to-amber-600/[0.06] shadow-[0_0_40px_rgba(245,158,11,0.12)]">
-                    <svg viewBox="0 0 48 48" className="h-10 w-10 text-amber-300" fill="none" aria-hidden="true">
-                      <path d="M15 8h18v10c0 8-4.2 13-9 13s-9-5-9-13V8Z" stroke="currentColor" strokeWidth="2" />
-                      <path d="M15 12H8v4c0 6 3 9 8 9M33 12h7v4c0 6-3 9-8 9M24 31v7m-7 3h14m-12-3h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="m24 13 1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5 1.5-3Z" fill="currentColor" />
-                    </svg>
-                    <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#17140e] bg-amber-400 text-[10px] font-black text-stone-950">✦</span>
-                  </div>
+                  
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">Earn recognition</p>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-50 sm:text-3xl">Beat 20% of participants.</h2>
