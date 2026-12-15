@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { dbInsert, dbOne } from "@/lib/supabase-db";
 import { setSessionCookies } from "@/lib/auth";
 import { registerSchema } from "@/lib/validations";
 import { deleteSupabaseUser, getSupabaseAuthErrorStatus, signUpWithSupabase } from "@/lib/supabase-auth";
 import { rateLimit } from "@/lib/rateLimit";
 
+type NewUser = { id: string; name: string; email: string; role: "USER" };
+
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
-    const { allowed } = await rateLimit(`register:${ip}`, 5, 60 * 60 * 1000);
+    const { allowed } = await rateLimit(`register:${ip}`, 10, 60 * 60 * 1000);
     if (!allowed) return NextResponse.json({ error: "Too many registration attempts. Try again later." }, { status: 429 });
 
     let body: unknown;
@@ -24,7 +26,7 @@ export async function POST(req: NextRequest) {
 
     const { name, password, college } = parsed.data;
     const email = parsed.data.email.trim().toLowerCase();
-    const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+    const existing = await dbOne<{ id: string }>("users", { email });
     if (existing) return NextResponse.json({ error: "Email already registered." }, { status: 409 });
 
     const authResult = await signUpWithSupabase(email, password, { name, college: college || null });
@@ -32,21 +34,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Could not create your account. Please try again." }, { status: 400 });
     }
 
-    let user;
+    let user: NewUser;
     try {
-      user = await prisma.user.create({
-        data: {
+      user = await dbInsert<NewUser>("users", {
           authUserId: authResult.user.id,
           name,
           email,
           passwordHash: null,
           college: college || null,
           role: "USER",
-        },
       });
     } catch (error) {
       try { await deleteSupabaseUser(authResult.user.id); } catch (rollbackError) { console.error(rollbackError); }
-      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      if (error && typeof error === "object" && "code" in error && error.code === "23505") {
         return NextResponse.json({ error: "Email already registered." }, { status: 409 });
       }
       throw error;
@@ -62,6 +62,10 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const status = getSupabaseAuthErrorStatus(error);
     if (status && status < 500) {
+      const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
+        ? error.code
+        : "unknown";
+      console.info("Signup upstream rejected request", { status, code });
       return NextResponse.json({ error: "Could not create account. Check the details and try again." }, { status: 400 });
     }
     console.error(error);

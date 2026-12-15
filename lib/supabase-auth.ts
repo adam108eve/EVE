@@ -33,8 +33,10 @@ async function authRequest<T>(path: string, key: string, body: unknown): Promise
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof result.message === "string" ? result.message : "Supabase Auth request failed.";
-    const error = new Error(message) as Error & { status?: number };
+    const error = new Error(message) as Error & { status?: number; code?: string };
     error.status = response.status;
+    const code = typeof result.code === "string" ? result.code : typeof result.error_code === "string" ? result.error_code : undefined;
+    if (code && /^[a-z0-9_-]{1,64}$/i.test(code)) error.code = code;
     throw error;
   }
   return result as T;

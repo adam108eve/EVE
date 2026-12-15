@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbRpc, dbSelect } from "@/lib/supabase-db";
 import { rankAssignmentSchema } from "@/lib/validations";
 
 type Params = { params: Promise<{ id: string }> };
@@ -21,7 +21,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const hackathon = await prisma.hackathon.findUnique({ where: { id: hackathonId } });
+    const hackathon = await dbOne<{ id: string; totalSlots: number }>("hackathons", { id: hackathonId });
     if (!hackathon) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
     const { assignments } = parsed.data;
@@ -30,13 +30,6 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (new Set(registrationIds).size !== registrationIds.length) {
       return NextResponse.json({ error: "A participant can only be assigned once." }, { status: 400 });
     }
-    const matchingRegistrations = await prisma.registration.count({
-      where: { id: { in: registrationIds }, hackathonId },
-    });
-    if (matchingRegistrations !== registrationIds.length) {
-      return NextResponse.json({ error: "One or more participants are not registered for this hackathon." }, { status: 400 });
-    }
-
     // Validate uniqueness
     const ranks = assignments.map((a) => a.rank);
     const uniqueRanks = new Set(ranks);
@@ -52,35 +45,15 @@ export async function PUT(req: NextRequest, { params }: Params) {
       );
     }
 
-    // Upsert real leaderboard entries
-    // Remove each participant's previous entry if their rank changed
-    await prisma.leaderboardEntry.deleteMany({
-      where: {
-        hackathonId,
-        registrationId: { in: assignments.map((a) => a.registrationId) },
-        rank: { notIn: ranks },
-      },
+    const result = await dbRpc<{ ok: boolean; error?: string }>("save_leaderboard_rankings", {
+      p_hackathon_id: hackathonId, p_assignments: assignments,
     });
-
-    await prisma.$transaction(
-      assignments.map((a) =>
-        prisma.leaderboardEntry.upsert({
-          where: { hackathonId_rank: { hackathonId, rank: a.rank } },
-          create: {
-            hackathonId,
-            rank: a.rank,
-            registrationId: a.registrationId,
-            displayName: a.displayName,
-            score: a.score,
-          },
-          update: {
-            registrationId: a.registrationId,
-            displayName: a.displayName,
-            score: a.score,
-          },
-        })
-      )
-    );
+    if (!result.ok) {
+      const message = result.error === "INVALID_REGISTRATION"
+        ? "One or more participants are not registered for this hackathon."
+        : "Could not save rank assignments.";
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -97,14 +70,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 
   const { id: hackathonId } = await params;
-  const entries = await prisma.leaderboardEntry.findMany({
-    where: { hackathonId },
-    orderBy: { rank: "asc" },
-    include: {
-      registration: {
-        include: { user: { select: { name: true, email: true } } },
-      },
-    },
+  const entries = await dbSelect("leaderboard_entries", {
+    select: "*,registration:registrations(user:users(name,email))", hackathonId: `eq.${hackathonId}`, order: "rank.asc",
   });
   return NextResponse.json(entries);
 }

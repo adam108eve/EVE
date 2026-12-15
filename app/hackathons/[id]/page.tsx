@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbCount, dbOne, dbSelect } from "@/lib/supabase-db";
+import type { AnnouncementRow, HackathonRow, RegistrationRow } from "@/lib/db-types";
 import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,23 +12,19 @@ export default async function HackathonDetailPage({ params }: Props) {
   const { id } = await params;
   const session = await getSession();
 
-  const hackathon = await prisma.hackathon.findUnique({
-    where: { id },
-    include: {
-      announcements: { orderBy: { createdAt: "desc" } },
-      _count: { select: { registrations: true } },
-    },
-  });
+  const [hackathonBase, announcementRows, registrationCount] = await Promise.all([
+    dbOne<HackathonRow>("hackathons", { id }),
+    dbSelect<AnnouncementRow>("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
+    dbCount("registrations", { hackathonId: id }),
+  ]);
+  const hackathon = hackathonBase ? { ...hackathonBase, announcements: announcementRows, _count: { registrations: registrationCount } } : null;
 
   if (!hackathon) notFound();
 
   // Check if user is registered
   let registration = null;
   if (session) {
-    registration = await prisma.registration.findUnique({
-      where: { userId_hackathonId: { userId: session.sub, hackathonId: id } },
-      include: { submission: true },
-    });
+    registration = await dbOne<RegistrationRow>("registrations", { userId: session.sub, hackathonId: id }, "*,submission:submissions(*)");
   }
 
   const isFull = hackathon._count.registrations >= hackathon.maxRealParticipants;

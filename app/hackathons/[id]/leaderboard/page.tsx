@@ -1,4 +1,5 @@
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbSelect } from "@/lib/supabase-db";
+import type { LeaderboardRow } from "@/lib/db-types";
 import { getSession } from "@/lib/auth";
 import Navbar from "@/components/Navbar";
 import { notFound } from "next/navigation";
@@ -9,10 +10,7 @@ export default async function LeaderboardPage({ params }: Props) {
   const { id } = await params;
   const session = await getSession();
 
-  const hackathon = await prisma.hackathon.findUnique({
-    where: { id },
-    select: { title: true, resultsPublished: true },
-  });
+  const hackathon = await dbOne<{ title: string; resultsPublished: boolean }>("hackathons", { id }, "title,resultsPublished");
   if (!hackathon) notFound();
 
   const user = session ? { name: session.name, email: session.email, role: session.role } : null;
@@ -31,17 +29,12 @@ export default async function LeaderboardPage({ params }: Props) {
     );
   }
 
-  const entries = await prisma.leaderboardEntry.findMany({
-    where: { hackathonId: id },
-    orderBy: { rank: "asc" },
-  });
+  const entries = await dbSelect<LeaderboardRow>("leaderboard_entries", { hackathonId: `eq.${id}`, order: "rank.asc" });
 
   // Find own registrationId
   let ownRegistrationId: string | null = null;
   if (session) {
-    const reg = await prisma.registration.findUnique({
-      where: { userId_hackathonId: { userId: session.sub, hackathonId: id } },
-    });
+    const reg = await dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId: id }, "id");
     ownRegistrationId = reg?.id ?? null;
   }
 

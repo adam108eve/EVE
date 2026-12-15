@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbInsert, dbSelect } from "@/lib/supabase-db";
 import { announcementSchema } from "@/lib/validations";
 
 // GET /api/announcements — list announcements (optionally filtered by hackathonId)
@@ -8,10 +8,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const hackathonId = searchParams.get("hackathonId");
 
-  const announcements = await prisma.announcement.findMany({
-    where: hackathonId ? { hackathonId } : undefined,
-    orderBy: { createdAt: "desc" },
-    include: { hackathon: { select: { title: true } } },
+  const announcements = await dbSelect("announcements", {
+    select: "*,hackathon:hackathons(title)", ...(hackathonId ? { hackathonId: `eq.${hackathonId}` } : {}), order: "createdAt.desc",
   });
   return NextResponse.json(announcements);
 }
@@ -30,12 +28,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const announcement = await prisma.announcement.create({
-      data: {
+    const announcement = await dbInsert("announcements", {
         title: parsed.data.title,
         body: parsed.data.body,
         hackathonId: parsed.data.hackathonId || null,
-      },
     });
     return NextResponse.json(announcement, { status: 201 });
   } catch (error) {

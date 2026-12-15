@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbSelect } from "@/lib/supabase-db";
 import Navbar from "@/components/Navbar";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import AnnouncementForm from "./AnnouncementForm";
 export default async function NewAnnouncementPage() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") redirect("/login");
-  const hackathons = await prisma.hackathon.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, title: true } });
+  const hackathons = await dbSelect<{ id: string; title: string }>("hackathons", { select: "id,title", order: "createdAt.desc" });
 
   return (
     <div className="min-h-screen flex flex-col">

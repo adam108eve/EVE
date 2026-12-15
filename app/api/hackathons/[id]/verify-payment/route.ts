@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbUpdate } from "@/lib/supabase-db";
 import { completePaidRegistration, type CapturedPayment } from "@/lib/registrationPayments";
 import { getRazorpayConfig, razorpayRequest, refundPayment, verifyCheckoutSignature } from "@/lib/razorpay";
 
@@ -14,13 +14,10 @@ const callbackSchema = z.object({
 });
 
 async function refundIfRequired(payment: CapturedPayment) {
-  await prisma.registrationPaymentOrder.updateMany({
-    where: { orderId: payment.order_id },
-    data: { status: "REFUND_REQUIRED", paymentId: payment.id },
-  });
+  await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status: "REFUND_REQUIRED", paymentId: payment.id, updatedAt: new Date().toISOString() });
   try {
     const status = await refundPayment(payment.id, payment.amount);
-    await prisma.registrationPaymentOrder.updateMany({ where: { orderId: payment.order_id }, data: { status } });
+    await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status, updatedAt: new Date().toISOString() });
     return status;
   } catch (error) {
     console.error("Razorpay refund initiation failed; manual refund is required.", error);
@@ -39,8 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const parsed = callbackSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Invalid payment response." }, { status: 400 });
     const callback = parsed.data;
-    const attempt = await prisma.registrationPaymentOrder.findFirst({
-      where: { orderId: callback.razorpay_order_id, hackathonId, userId: session.sub },
+    const attempt = await dbOne<{ id: string; orderId: string; amountPaise: number; currency: string }>("registration_payment_orders", {
+      orderId: callback.razorpay_order_id, hackathonId, userId: session.sub,
     });
     if (!attempt) return NextResponse.json({ error: "Payment order not found." }, { status: 404 });
 

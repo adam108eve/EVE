@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbUpdate } from "@/lib/supabase-db";
 import { z } from "zod";
 
 type Params = { params: Promise<{ id: string }> };
@@ -22,13 +22,11 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const parsed = z.object({ publish: z.boolean() }).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "publish must be a boolean." }, { status: 400 });
 
-  const existing = await prisma.hackathon.findUnique({ where: { id: hackathonId }, select: { id: true } });
+  const existing = await dbOne<{ id: string }>("hackathons", { id: hackathonId }, "id");
   if (!existing) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
 
-  const hackathon = await prisma.hackathon.update({
-    where: { id: hackathonId },
-    data: { resultsPublished: parsed.data.publish },
-  });
+  const [hackathon] = await dbUpdate<{ resultsPublished: boolean }>("hackathons", { id: hackathonId }, { resultsPublished: parsed.data.publish, updatedAt: new Date().toISOString() });
+  if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
 
   return NextResponse.json({ resultsPublished: hackathon.resultsPublished });
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbUpsert } from "@/lib/supabase-db";
 import { uploadFile, deleteFile, validateZip } from "@/lib/storage";
 import { submissionSchema } from "@/lib/validations";
 import { rateLimit } from "@/lib/rateLimit";
@@ -20,14 +20,13 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id: hackathonId } = await params;
 
     // Check registered
-    const registration = await prisma.registration.findUnique({
-      where: { userId_hackathonId: { userId: session.sub, hackathonId } },
-      include: { submission: true, hackathon: true },
-    });
+    const registration = await dbOne<{ id: string; hackathon: { endAt: string }; submission: { zipPath: string } | null }>(
+      "registrations", { userId: session.sub, hackathonId }, "id,hackathon:hackathons(endAt),submission:submissions(zipPath)"
+    );
     if (!registration) return NextResponse.json({ error: "Not registered for this hackathon." }, { status: 403 });
 
     // Check deadline
-    if (new Date() > registration.hackathon.endAt) {
+    if (Date.now() > new Date(registration.hackathon.endAt).getTime()) {
       return NextResponse.json({ error: "Submission deadline has passed." }, { status: 400 });
     }
 
@@ -62,26 +61,15 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { relativePath, size } = await uploadFile(hackathonId, buffer, file.name);
     let submission;
     try {
-      submission = await prisma.submission.upsert({
-        where: { registrationId: registration.id },
-        create: {
+      submission = await dbUpsert("submissions", {
           registrationId: registration.id,
           title: parsed.data.title,
           description: parsed.data.description,
           repoUrl: parsed.data.repoUrl || null,
           zipPath: relativePath,
           zipSize: size,
-          submittedAt: new Date(),
-        },
-        update: {
-          title: parsed.data.title,
-          description: parsed.data.description,
-          repoUrl: parsed.data.repoUrl || null,
-          zipPath: relativePath,
-          zipSize: size,
-          submittedAt: new Date(),
-        },
-      });
+          submittedAt: new Date().toISOString(),
+        }, ["registrationId"]);
     } catch (error) {
       await deleteFile(relativePath);
       throw error;
@@ -106,10 +94,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const { id: hackathonId } = await params;
-  const registration = await prisma.registration.findUnique({
-    where: { userId_hackathonId: { userId: session.sub, hackathonId } },
-    include: { submission: true },
-  });
+  const registration = await dbOne<{ submission: unknown | null }>("registrations", { userId: session.sub, hackathonId }, "submission:submissions(*)");
 
   if (!registration) return NextResponse.json({ error: "Not registered." }, { status: 404 });
   return NextResponse.json({ submission: registration.submission });

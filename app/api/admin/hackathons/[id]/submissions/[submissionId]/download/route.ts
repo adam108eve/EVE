@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne } from "@/lib/supabase-db";
 import { getFileBuffer } from "@/lib/storage";
 
 type Params = { params: Promise<{ id: string; submissionId: string }> };
@@ -12,10 +12,10 @@ export async function GET(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const { submissionId } = await params;
+  const { id: hackathonId, submissionId } = await params;
 
-  const submission = await prisma.submission.findUnique({ where: { id: submissionId } });
-  if (!submission) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  const submission = await dbOne<{ zipPath: string }>("submissions", { id: submissionId }, "zipPath,registration:registrations(hackathonId)");
+  if (!submission || (submission as unknown as { registration?: { hackathonId: string } }).registration?.hackathonId !== hackathonId) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   let buffer: Buffer;
   try {

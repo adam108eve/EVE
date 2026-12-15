@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/prisma";
+import { dbInsert, dbOne, dbUpdate } from "@/lib/supabase-db";
 import { setSessionCookies } from "@/lib/auth";
 import { loginSchema } from "@/lib/validations";
 import { rateLimit } from "@/lib/rateLimit";
 import { createSupabaseUser, getSupabaseAuthErrorStatus, signInWithSupabase, type SupabaseAuthSession } from "@/lib/supabase-auth";
 
+type AppUser = { id: string; authUserId: string | null; email: string; name: string; college: string | null; passwordHash: string | null; role: "USER" | "ADMIN" };
+
 async function findAppUser(email: string) {
-  return prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+  return dbOne<AppUser>("users", { email: email.trim().toLowerCase() });
 }
 
 async function linkAuthUser(authUser: { id: string; email?: string; user_metadata?: { name?: string; college?: string } }) {
@@ -15,20 +17,16 @@ async function linkAuthUser(authUser: { id: string; email?: string; user_metadat
   const existing = await findAppUser(authUser.email);
   if (existing) {
     if (existing.authUserId && existing.authUserId !== authUser.id) return null;
-    return prisma.user.update({
-      where: { id: existing.id },
-      data: { authUserId: authUser.id, passwordHash: null },
-    });
+    const rows = await dbUpdate<AppUser>("users", { id: existing.id }, { authUserId: authUser.id, passwordHash: null });
+    return rows[0] ?? null;
   }
-  return prisma.user.create({
-    data: {
+  return dbInsert<AppUser>("users", {
       authUserId: authUser.id,
       name: authUser.user_metadata?.name || authUser.email.split("@")[0],
-      email: authUser.email,
+      email: authUser.email.trim().toLowerCase(),
       college: authUser.user_metadata?.college ?? null,
       role: "USER",
       passwordHash: null,
-    },
   });
 }
 

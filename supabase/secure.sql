@@ -1,6 +1,6 @@
--- Run after the Prisma schema has been pushed to the Supabase project.
--- Browser roles get no policies for app tables; the Next.js server connects
--- through its private DATABASE_URL and performs authorization in server code.
+-- Run after the Supabase app schema migration.
+-- Browser roles have no app-table policies; Next.js server routes use the
+-- server-only service role and enforce role and ownership checks.
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.hackathons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.registrations ENABLE ROW LEVEL SECURITY;

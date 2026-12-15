@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbCount, dbInsert, dbOne, dbSelect } from "@/lib/supabase-db";
 import { rateLimit } from "@/lib/rateLimit";
 import { getRazorpayConfig, razorpayRequest } from "@/lib/razorpay";
 
@@ -22,8 +22,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id: hackathonId } = await params;
     const [hackathon, registration] = await Promise.all([
-      prisma.hackathon.findUnique({ where: { id: hackathonId } }),
-      prisma.registration.findUnique({ where: { userId_hackathonId: { userId: session.sub, hackathonId } } }),
+      dbOne<{ id: string; title: string; status: string; registrationFeePaise: number; maxRealParticipants: number }>("hackathons", { id: hackathonId }),
+      dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId }),
     ]);
     if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
     if (hackathon.status === "ENDED") return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
@@ -31,15 +31,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (hackathon.registrationFeePaise < 100) return NextResponse.json({ error: "This hackathon has free registration." }, { status: 400 });
 
     const config = getRazorpayConfig();
-    const existingAttempt = await prisma.registrationPaymentOrder.findFirst({
-      where: { userId: session.sub, hackathonId, status: "CREATED" },
-      orderBy: { createdAt: "desc" },
+    const existingAttempts = await dbSelect<{ orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
+      select: "*", userId: `eq.${session.sub}`, hackathonId: `eq.${hackathonId}`, status: "eq.CREATED", order: "createdAt.desc", limit: "1",
     });
+    const existingAttempt = existingAttempts[0];
     if (existingAttempt?.amountPaise === hackathon.registrationFeePaise) {
       return NextResponse.json({ keyId: config.keyId, orderId: existingAttempt.orderId, amountPaise: existingAttempt.amountPaise, currency: "INR", hackathonTitle: hackathon.title });
     }
 
-    const count = await prisma.registration.count({ where: { hackathonId } });
+    const count = await dbCount("registrations", { hackathonId });
     if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registrations are full." }, { status: 409 });
 
     const receipt = `eve_${randomUUID().replaceAll("-", "")}`;
@@ -47,8 +47,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       method: "POST",
       body: JSON.stringify({ amount: hackathon.registrationFeePaise, currency: "INR", receipt, notes: { hackathonId, participantId: session.sub } }),
     });
-    await prisma.registrationPaymentOrder.create({
-      data: { userId: session.sub, hackathonId, orderId: order.id, amountPaise: hackathon.registrationFeePaise, currency: "INR", status: "CREATED" },
+    await dbInsert("registration_payment_orders", {
+      id: randomUUID(), userId: session.sub, hackathonId, orderId: order.id,
+      amountPaise: hackathon.registrationFeePaise, currency: "INR", status: "CREATED",
     });
     return NextResponse.json({ keyId: config.keyId, orderId: order.id, amountPaise: hackathon.registrationFeePaise, currency: "INR", hackathonTitle: hackathon.title });
   } catch (error) {

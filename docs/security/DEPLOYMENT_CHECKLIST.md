@@ -4,10 +4,10 @@
 
 - [ ] Use supported Node.js LTS and a clean `npm ci` from committed `package-lock.json`.
 - [ ] Pass lint, security regression tests, production build, CodeQL, Gitleaks, and dependency audit. Resolve all high/critical advisories or document an approved exception.
-- [ ] Configure `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` as server-side secrets. Never use `NEXT_PUBLIC_` for privileged values.
+- [ ] Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` as server-side secrets. Never use `NEXT_PUBLIC_` for the service-role key.
 - [ ] For paid registration, configure separate Razorpay API and webhook secrets, allow the checkout domains required by CSP, and verify captured payment, duplicate webhook, full-capacity refund, and webhook recovery behavior in Test Mode.
-- [ ] Use a dedicated database runtime role, TLS connections, least privilege, and restrict network access. Review the `BYPASSRLS` and `CREATEDB` grants in `supabase/prisma-role.sql`; do not expose migration credentials to the runtime unnecessarily.
-- [ ] Run reviewed schema migrations through a controlled change process with a verified backup. Avoid `prisma db push` against production without review.
+- [ ] Keep the service-role key restricted to the Node.js server environment. It bypasses RLS; review every API route for current role and ownership checks.
+- [ ] Review and apply SQL migrations through a controlled change process with a verified backup. Do not run `npm run setup` against production; it creates/updates seed records and an admin Auth user.
 - [ ] Enable RLS on all application tables and verify the `submissions` bucket is private with the intended size/type constraints. Verify no public read/list policy exists.
 - [ ] Enable Supabase Auth email delivery, production site URL and redirect allowlist, suitable password policy, abuse controls, and account recovery protections.
 - [ ] Serve the site only over HTTPS. Confirm production `Secure` cookies and one-year HSTS behavior through the actual host. Confirm redirects preserve the canonical host.

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getSupabaseUser, type SupabaseAuthSession } from "@/lib/supabase-auth";
+import { dbOne } from "@/lib/supabase-db";
 
 export interface JWTPayload {
   sub: string; // local profile id
@@ -26,7 +26,7 @@ export async function getSessionFromRequest(req: NextRequest): Promise<JWTPayloa
 async function resolveSession(accessToken: string): Promise<JWTPayload | null> {
   const authUser = await getSupabaseUser(accessToken);
   if (!authUser) return null;
-  const user = await prisma.user.findUnique({ where: { authUserId: authUser.id } });
+  const user = await dbOne<{ id: string; email: string; role: string; name: string }>("users", { authUserId: authUser.id });
   if (!user) return null;
   // Database roles are authoritative, so demotions take effect immediately.
   if (user.role !== "USER" && user.role !== "ADMIN") return null;

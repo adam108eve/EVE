@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbDelete, dbInsert, dbOne, dbSelect } from "@/lib/supabase-db";
 import { generateFillerName, generateFillerScores } from "@/lib/nameGenerator";
 
 type Params = { params: Promise<{ id: string }> };
@@ -15,13 +15,12 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { id: hackathonId } = await params;
 
   try {
-    const hackathon = await prisma.hackathon.findUnique({ where: { id: hackathonId } });
+    const hackathon = await dbOne<{ id: string; totalSlots: number }>("hackathons", { id: hackathonId });
     if (!hackathon) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
     // Get real entries (registrationId IS NOT NULL)
-    const realEntries = await prisma.leaderboardEntry.findMany({
-      where: { hackathonId, registrationId: { not: null } },
-      orderBy: { rank: "asc" },
+    const realEntries = await dbSelect<{ rank: number; score: number }>("leaderboard_entries", {
+      select: "rank,score", hackathonId: `eq.${hackathonId}`, registrationId: "not.is.null", order: "rank.asc",
     });
 
     if (realEntries.length === 0) {
@@ -29,9 +28,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     // Delete existing filler entries (registrationId IS NULL)
-    await prisma.leaderboardEntry.deleteMany({
-      where: { hackathonId, registrationId: null },
-    });
+    await dbDelete("leaderboard_entries", { hackathonId, registrationId: null });
 
     // Generate filler scores
     const realForScoring = realEntries.map((e) => ({ rank: e.rank, score: e.score }));
@@ -54,9 +51,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     // Chunk inserts to keep each PostgreSQL statement manageable.
     const CHUNK = 100;
     for (let i = 0; i < fillerEntries.length; i += CHUNK) {
-      await prisma.leaderboardEntry.createMany({
-        data: fillerEntries.slice(i, i + CHUNK),
-      });
+      await dbInsert("leaderboard_entries", fillerEntries.slice(i, i + CHUNK));
     }
 
     return NextResponse.json({ generated: fillerEntries.length, real: realEntries.length });

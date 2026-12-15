@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne } from "@/lib/supabase-db";
+import type { SubmissionRow } from "@/lib/db-types";
 import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
@@ -13,15 +14,10 @@ export default async function EvaluatePage({ params }: Props) {
 
   const { id: hackathonId, submissionId } = await params;
 
-  const submission = await prisma.submission.findUnique({
-    where: { id: submissionId },
-    include: {
-      registration: {
-        include: { user: { select: { name: true, email: true } } },
-      },
-    },
-  });
-  if (!submission) notFound();
+  const submission = await dbOne<SubmissionRow & { registration: { hackathonId: string; user: { name: string; email: string } } }>(
+    "submissions", { id: submissionId }, "*,registration:registrations(hackathonId,user:users(name,email))"
+  );
+  if (!submission || submission.registration.hackathonId !== hackathonId) notFound();
 
   return (
     <div className="min-h-screen flex flex-col">

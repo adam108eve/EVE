@@ -1,5 +1,7 @@
 # Security Test Results
 
+> The results below were recorded before the December 15, 2026 Supabase-only database migration. They do not verify the new PostgREST client, SQL migration, or updated lockfile. Rerun the listed checks before release; no production project was contacted for the migration.
+
 **Run date:** 2026-11-28 (Asia/Calcutta)  
 **Target:** repository source on the current working branch  
 **Environment:** local Windows workspace; no configured staging or production credentials used.

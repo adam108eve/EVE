@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne } from "@/lib/supabase-db";
+import type { HackathonRow } from "@/lib/db-types";
 import { redirect, notFound } from "next/navigation";
 import HackathonForm from "@/components/HackathonForm";
 import Navbar from "@/components/Navbar";
@@ -11,7 +12,7 @@ export default async function EditHackathonPage({ params }: Props) {
   if (!session || session.role !== "ADMIN") redirect("/login");
 
   const { id } = await params;
-  const hackathon = await prisma.hackathon.findUnique({ where: { id } });
+  const hackathon = await dbOne<HackathonRow>("hackathons", { id });
   if (!hackathon) notFound();
 
   return (
@@ -24,8 +25,8 @@ export default async function EditHackathonPage({ params }: Props) {
           title: hackathon.title,
           description: hackathon.description,
           rules: hackathon.rules,
-          startAt: hackathon.startAt.toISOString(),
-          endAt: hackathon.endAt.toISOString(),
+          startAt: hackathon.startAt,
+          endAt: hackathon.endAt,
           status: hackathon.status,
           totalSlots: hackathon.totalSlots,
           maxRealParticipants: hackathon.maxRealParticipants,

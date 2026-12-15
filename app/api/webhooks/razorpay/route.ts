@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { dbInsert, dbOne, dbUpdate } from "@/lib/supabase-db";
 import { completePaidRegistration, type CapturedPayment } from "@/lib/registrationPayments";
 import { refundPayment, verifyWebhookSignature } from "@/lib/razorpay";
 
@@ -11,10 +11,10 @@ type RazorpayEvent = {
 };
 
 async function refundIfRequired(payment: CapturedPayment) {
-  await prisma.registrationPaymentOrder.updateMany({ where: { orderId: payment.order_id }, data: { status: "REFUND_REQUIRED", paymentId: payment.id } });
+  await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status: "REFUND_REQUIRED", paymentId: payment.id, updatedAt: new Date().toISOString() });
   try {
     const status = await refundPayment(payment.id, payment.amount);
-    await prisma.registrationPaymentOrder.updateMany({ where: { orderId: payment.order_id }, data: { status } });
+    await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status, updatedAt: new Date().toISOString() });
   } catch (error) {
     console.error("Razorpay webhook refund initiation failed; manual refund is required.", error);
   }
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   catch { return NextResponse.json({ error: "Invalid webhook body." }, { status: 400 }); }
 
   try {
-    const previousEvent = await prisma.razorpayWebhookEvent.findUnique({ where: { eventId } });
+    const previousEvent = await dbOne<{ eventId: string }>("razorpay_webhook_events", { eventId });
     if (previousEvent) return NextResponse.json({ received: true, duplicate: true });
 
     if (event.event === "payment.captured") {
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       if (!payment?.id || !payment.order_id || !Number.isInteger(payment.amount) || !payment.currency || payment.status !== "captured") {
         return NextResponse.json({ error: "Incomplete captured payment event." }, { status: 400 });
       }
-      const attempt = await prisma.registrationPaymentOrder.findUnique({ where: { orderId: payment.order_id } });
+      const attempt = await dbOne<{ amountPaise: number; currency: string }>("registration_payment_orders", { orderId: payment.order_id });
       if (attempt) {
         if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
         try { await completePaidRegistration(payment); }
@@ -59,9 +59,9 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      await prisma.razorpayWebhookEvent.create({ data: { eventId } });
+      await dbInsert("razorpay_webhook_events", { eventId });
     } catch (error) {
-      if (error && typeof error === "object" && "code" in error && error.code === "P2002") return NextResponse.json({ received: true, duplicate: true });
+      if (error && typeof error === "object" && "code" in error && error.code === "23505") return NextResponse.json({ received: true, duplicate: true });
       throw error;
     }
     return NextResponse.json({ received: true });

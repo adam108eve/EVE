@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbSelect } from "@/lib/supabase-db";
+import type { HackathonRow, RegistrationRow, SubmissionRow } from "@/lib/db-types";
 import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
@@ -12,19 +13,11 @@ export default async function AdminHackathonPage({ params }: Props) {
   if (!session || session.role !== "ADMIN") redirect("/login");
 
   const { id } = await params;
-  const hackathon = await prisma.hackathon.findUnique({
-    where: { id },
-    include: {
-      registrations: {
-        include: {
-          user: { select: { id: true, name: true, email: true, college: true } },
-          submission: true,
-        },
-        orderBy: { createdAt: "asc" },
-      },
-      _count: { select: { registrations: true } },
-    },
+  const [row] = await dbSelect<Omit<HackathonRow, "registrations"> & { registrations: Array<RegistrationRow & { user: NonNullable<RegistrationRow["user"]>; submission: SubmissionRow | null }> }>("hackathons", {
+    select: "*,registrations:registrations(*,user:users(id,name,email,college),submission:submissions(*))",
+    id: `eq.${id}`, "registrations.order": "createdAt.asc", limit: "1",
   });
+  const hackathon = row ? { ...row, _count: { registrations: row.registrations.length } } : null;
 
   if (!hackathon) notFound();
 

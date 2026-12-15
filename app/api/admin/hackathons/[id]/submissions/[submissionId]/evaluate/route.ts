@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbUpdate } from "@/lib/supabase-db";
 import { evaluationSchema } from "@/lib/validations";
 
 type Params = { params: Promise<{ id: string; submissionId: string }> };
@@ -12,7 +12,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const { submissionId } = await params;
+  const { id: hackathonId, submissionId } = await params;
 
   try {
     const body = await req.json();
@@ -21,13 +21,15 @@ export async function PUT(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const submission = await prisma.submission.update({
-      where: { id: submissionId },
-      data: {
+    const existing = await dbOne<Record<string, unknown>>("submissions", { id: submissionId }, "id,registration:registrations(hackathonId)");
+    if (!existing || (existing as { registration?: { hackathonId: string } }).registration?.hackathonId !== hackathonId) {
+      return NextResponse.json({ error: "Not found." }, { status: 404 });
+    }
+    const [submission] = await dbUpdate("submissions", { id: submissionId }, {
         score: parsed.data.score,
         adminFeedback: parsed.data.adminFeedback,
-      },
     });
+    if (!submission) return NextResponse.json({ error: "Not found." }, { status: 404 });
     return NextResponse.json(submission);
   } catch (error) {
     console.error(error);

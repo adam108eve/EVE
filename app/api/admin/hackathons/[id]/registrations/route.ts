@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbSelect } from "@/lib/supabase-db";
 
 // GET /api/admin/hackathons/[id]/registrations — list all registrations with submissions
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,13 +11,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { id: hackathonId } = await params;
 
-  const registrations = await prisma.registration.findMany({
-    where: { hackathonId },
-    include: {
-      user: { select: { id: true, name: true, email: true, college: true } },
-      submission: true,
-    },
-    orderBy: { createdAt: "asc" },
+  const registrations = await dbSelect("registrations", {
+    select: "*,user:users(id,name,email,college),submission:submissions(*)",
+    hackathonId: `eq.${hackathonId}`, order: "createdAt.asc",
   });
 
   return NextResponse.json(registrations);

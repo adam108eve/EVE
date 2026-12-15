@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbCount, dbOne, dbUpdate, dbSelect } from "@/lib/supabase-db";
 import { hackathonSchema } from "@/lib/validations";
 
 type Params = { params: Promise<{ id: string }> };
@@ -9,15 +9,13 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
-    const hackathon = await prisma.hackathon.findUnique({
-      where: { id },
-      include: {
-        announcements: { orderBy: { createdAt: "desc" } },
-        _count: { select: { registrations: true } },
-      },
-    });
+    const hackathon = await dbOne<Record<string, unknown>>("hackathons", { id });
     if (!hackathon) return NextResponse.json({ error: "Not found." }, { status: 404 });
-    return NextResponse.json(hackathon);
+    const [registrationCount, announcements] = await Promise.all([
+      dbCount("registrations", { hackathonId: id }),
+      dbSelect("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
+    ]);
+    return NextResponse.json({ ...hackathon, announcements, _count: { registrations: registrationCount } });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
@@ -37,8 +35,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
-    const hackathon = await prisma.hackathon.update({ where: { id }, data: parsed.data });
-    return NextResponse.json(hackathon);
+    const rows = await dbUpdate("hackathons", { id }, { ...parsed.data, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>);
+    if (!rows[0]) return NextResponse.json({ error: "Not found." }, { status: 404 });
+    return NextResponse.json(rows[0]);
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });

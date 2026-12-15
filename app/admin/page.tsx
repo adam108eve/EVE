@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbCount, dbSelect } from "@/lib/supabase-db";
+import type { AnnouncementRow, HackathonRow } from "@/lib/db-types";
 import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,12 +10,11 @@ export default async function AdminDashboard() {
   if (!session || session.role !== "ADMIN") redirect("/login");
 
   const [hackathons, announcements, userCount] = await Promise.all([
-    prisma.hackathon.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { _count: { select: { registrations: true } } },
-    }),
-    prisma.announcement.findMany({ orderBy: { createdAt: "desc" }, take: 5 }),
-    prisma.user.count({ where: { role: "USER" } }),
+    dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "createdAt.desc" }).then((rows) => rows.map(({ registrations, ...row }) => ({
+      ...row, _count: { registrations: registrations?.[0]?.count ?? 0 },
+    }))),
+    dbSelect<AnnouncementRow>("announcements", { order: "createdAt.desc", limit: "5" }),
+    dbCount("users", { role: "USER" }),
   ]);
 
   return (

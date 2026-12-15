@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { dbOne, dbRpc } from "@/lib/supabase-db";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -12,34 +12,19 @@ export async function POST(req: NextRequest, { params }: Params) {
   try {
     const { id: hackathonId } = await params;
 
-    const result = await prisma.$transaction(async (tx) => {
-      // Serialize capacity checks for one hackathon so simultaneous requests
-      // cannot all observe the same free slot and exceed the participant cap.
-      await tx.$queryRaw`SELECT "id" FROM "Hackathon" WHERE "id" = ${hackathonId} FOR UPDATE`;
-
-      // Check hackathon exists and is LIVE or UPCOMING
-      const hackathon = await tx.hackathon.findUnique({ where: { id: hackathonId } });
-      if (!hackathon) throw new Error("NOT_FOUND");
-      if (hackathon.status === "ENDED") throw new Error("ENDED");
-      if (hackathon.registrationFeePaise > 0) throw new Error("PAYMENT_REQUIRED");
-
-      // Check if already registered
-      const existing = await tx.registration.findUnique({
-        where: { userId_hackathonId: { userId: session.sub, hackathonId } },
-      });
-      if (existing) throw new Error("ALREADY_REGISTERED");
-
-      // Count real registrations (hard cap)
-      const count = await tx.registration.count({ where: { hackathonId } });
-      if (count >= hackathon.maxRealParticipants) throw new Error("FULL");
-
-      // Create registration
-      return tx.registration.create({
-        data: { userId: session.sub, hackathonId },
-      });
+    const result = await dbRpc<{ ok: boolean; error?: string; registration?: unknown }>("register_for_hackathon", {
+      p_user_id: session.sub, p_hackathon_id: hackathonId,
     });
-
-    return NextResponse.json(result, { status: 201 });
+    if (!result.ok) {
+      const statuses: Record<string, [string, number]> = {
+        NOT_FOUND: ["Hackathon not found.", 404], ENDED: ["Registrations are closed.", 400],
+        ALREADY_REGISTERED: ["Already registered.", 409], FULL: ["Registrations full.", 409],
+        PAYMENT_REQUIRED: ["Payment is required to register for this hackathon.", 402],
+      };
+      const [error, status] = statuses[result.error ?? ""] ?? ["Internal server error.", 500];
+      return NextResponse.json({ error }, { status });
+    }
+    return NextResponse.json(result.registration, { status: 201 });
   } catch (error) {
     if (error instanceof Error) {
       const msg = error.message;
@@ -60,10 +45,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session) return NextResponse.json({ registered: false });
 
   const { id: hackathonId } = await params;
-  const registration = await prisma.registration.findUnique({
-    where: { userId_hackathonId: { userId: session.sub, hackathonId } },
-    include: { submission: true },
-  });
+  const registration = await dbOne<Record<string, unknown>>("registrations", { userId: session.sub, hackathonId }, "*,submission:submissions(*)");
 
   return NextResponse.json({ registered: !!registration, registration });
 }
