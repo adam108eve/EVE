@@ -1,3 +1,5 @@
+import { supabaseHeaders } from "./supabase-headers";
+
 type SupabaseAuthUser = {
   id: string;
   email?: string;
@@ -26,7 +28,7 @@ async function authRequest<T>(path: string, key: string, body: unknown): Promise
   const { url } = config();
   const response = await fetch(`${url}/auth/v1/${path}`, {
     method: "POST",
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { ...supabaseHeaders(key), "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
   });
@@ -55,7 +57,7 @@ export async function refreshSupabaseSession(refreshToken: string) {
 export async function getSupabaseUser(accessToken: string): Promise<SupabaseAuthUser | null> {
   const { url, anonKey } = config();
   const response = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+    headers: supabaseHeaders(anonKey, accessToken),
     cache: "no-store",
   });
   if (response.status === 401 || response.status === 403) return null;
@@ -67,7 +69,7 @@ export async function signOutSupabase(accessToken: string) {
   const { url, anonKey } = config();
   const response = await fetch(`${url}/auth/v1/logout`, {
     method: "POST",
-    headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+    headers: supabaseHeaders(anonKey, accessToken),
     cache: "no-store",
   });
   if (!response.ok && response.status !== 401) throw new Error("Could not sign out of Supabase Auth.");
@@ -104,7 +106,7 @@ export async function deleteSupabaseUser(id: string) {
   const { url, serviceKey } = config();
   const response = await fetch(`${url}/auth/v1/admin/users/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+    headers: supabaseHeaders(serviceKey),
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Could not roll back the Supabase Auth user.");

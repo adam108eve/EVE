@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rateLimit";
 type NewUser = { id: string; name: string; email: string; role: "USER" };
 
 export async function POST(req: NextRequest) {
+  let stage = "rate_limit";
   try {
     const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
     const { allowed } = await rateLimit(`register:${ip}`, 10, 60 * 60 * 1000);
@@ -26,15 +27,18 @@ export async function POST(req: NextRequest) {
 
     const { name, password, college } = parsed.data;
     const email = parsed.data.email.trim().toLowerCase();
+    stage = "user_lookup";
     const existing = await dbOne<{ id: string }>("users", { email });
     if (existing) return NextResponse.json({ error: "Email already registered." }, { status: 409 });
 
+    stage = "auth_signup";
     const authResult = await signUpWithSupabase(email, password, { name, college: college || null });
     if (!authResult.user?.id || !authResult.user.email || authResult.user.identities?.length === 0) {
       return NextResponse.json({ error: "Could not create your account. Please try again." }, { status: 400 });
     }
 
     let user: NewUser;
+    stage = "profile_insert";
     try {
       user = await dbInsert<NewUser>("users", {
           authUserId: authResult.user.id,
@@ -65,7 +69,11 @@ export async function POST(req: NextRequest) {
       const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
         ? error.code
         : "unknown";
-      console.info("Signup upstream rejected request", { status, code });
+      if (status === 401 || status === 403) {
+        console.error("Supabase rejected signup authorization", { stage, status });
+        return NextResponse.json({ error: "Account creation is temporarily unavailable." }, { status: 503 });
+      }
+      console.info("Signup upstream rejected request", { stage, status, code });
       return NextResponse.json({ error: "Could not create account. Check the details and try again." }, { status: 400 });
     }
     console.error(error);

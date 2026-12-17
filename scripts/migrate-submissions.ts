@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { supabaseHeaders } from "../lib/supabase-headers";
 import path from "node:path";
 
 async function loadEnvFile() {
@@ -27,7 +28,7 @@ async function main() {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const response = await fetch(`${apiUrl}/rest/v1/submissions?select=id,zipPath,registration:registrations(hackathonId)&order=id.asc&limit=${pageSize}&offset=${offset}`, {
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, cache: "no-store",
+      headers: supabaseHeaders(serviceKey), cache: "no-store",
     });
     if (!response.ok) throw new Error(`Could not list submissions (${response.status}).`);
     const submissions = await response.json() as Array<{ id: string; zipPath: string; registration: { hackathonId: string } | null }>;
@@ -39,7 +40,7 @@ async function main() {
         const uploaded = await uploadFile(submission.registration.hackathonId, file, path.basename(submission.zipPath));
         newPath = uploaded.relativePath;
         const update = await fetch(`${apiUrl}/rest/v1/submissions?id=eq.${encodeURIComponent(submission.id)}`, {
-          method: "PATCH", headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+          method: "PATCH", headers: { ...supabaseHeaders(serviceKey), "Content-Type": "application/json", Prefer: "return=minimal" },
           body: JSON.stringify({ zipPath: newPath }), cache: "no-store",
         });
         if (!update.ok) throw new Error(`Database update failed (${update.status}).`);

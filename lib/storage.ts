@@ -1,4 +1,5 @@
 import path from "node:path";
+import { supabaseHeaders } from "./supabase-headers";
 import fs from "node:fs/promises";
 import { nanoid } from "nanoid";
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -20,10 +21,7 @@ function assertSupabaseStorageConfig() {
 
 function authHeaders() {
   assertSupabaseStorageConfig();
-  return {
-    apikey: supabaseServiceKey!,
-    Authorization: `Bearer ${supabaseServiceKey}`,
-  };
+  return supabaseHeaders(supabaseServiceKey!);
 }
 
 function objectUrl(key: string) {

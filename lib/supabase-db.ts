@@ -1,4 +1,5 @@
 import "server-only";
+import { supabaseHeaders } from "./supabase-headers";
 
 type Filter = string | number | boolean | null;
 
@@ -24,8 +25,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${url}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...supabaseHeaders(key),
       "Content-Type": "application/json",
       ...init.headers,
     },
@@ -103,7 +103,7 @@ export async function dbCount(table: string, filters: Record<string, Filter> = {
   for (const [column, value] of Object.entries(filters)) params.set(column, queryFilter(value));
   const { url, key } = configuration();
   const response = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}?${params}`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact", Range: "0-0" },
+    headers: { ...supabaseHeaders(key), Prefer: "count=exact", Range: "0-0" },
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`Supabase count request failed (${response.status}).`);

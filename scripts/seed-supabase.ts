@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { supabaseHeaders } from "../lib/supabase-headers";
 
 async function loadEnvFile() {
   try {
@@ -27,7 +28,7 @@ async function main() {
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetch(`${apiUrl}${path}`, {
       ...init,
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json", ...init.headers },
+      headers: { ...supabaseHeaders(serviceKey), "Content-Type": "application/json", ...init.headers },
       cache: "no-store",
     });
     if (!response.ok) throw new Error(`Supabase setup request failed (${response.status}).`);
