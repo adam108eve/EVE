@@ -29,10 +29,12 @@ export default function RegisterButton({
   hackathonId,
   status,
   registrationFeePaise,
+  paymentMode,
 }: {
   hackathonId: string;
   status: string;
   registrationFeePaise: number;
+  paymentMode: "test" | "live" | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -40,6 +42,9 @@ export default function RegisterButton({
   const [checkoutReady, setCheckoutReady] = useState(false);
 
   if (status === "ENDED") return null;
+  if (registrationFeePaise > 0 && !paymentMode) {
+    return <p className="text-sm text-amber-300">Paid registration is temporarily unavailable.</p>;
+  }
 
   async function handleRegister() {
     setLoading(true);
@@ -58,26 +63,33 @@ export default function RegisterButton({
       const order = await orderResponse.json();
       if (!orderResponse.ok) throw new Error(order.error ?? "Could not start payment.");
 
+      if (order.amountPaise !== registrationFeePaise || !order.keyId.startsWith("rzp_" + paymentMode + "_")) {
+        throw new Error("Checkout details changed. Refresh the page before paying.");
+      }
       const checkout = new window.Razorpay({
         key: order.keyId,
         order_id: order.orderId,
         amount: order.amountPaise,
         currency: order.currency,
-        name: "ADAM Hackathons",
+        name: "adam",
         description: order.hackathonTitle,
         handler: async (paymentResponse) => {
-          const verifyResponse = await fetch(`/api/hackathons/${hackathonId}/verify-payment`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(paymentResponse),
-          });
-          const result = await verifyResponse.json();
-          if (!verifyResponse.ok) {
-            setError(result.error ?? "Payment could not be verified. If money was deducted, contact the organizer.");
+          try {
+            const verifyResponse = await fetch(`/api/hackathons/${hackathonId}/verify-payment`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(paymentResponse),
+            });
+            const result = await verifyResponse.json();
+            if (!verifyResponse.ok) {
+              setError(result.error ?? "Check your dashboard before attempting another payment.");
+            }
+            router.refresh();
+          } catch {
+            setError("Payment confirmation was interrupted. Check your dashboard before paying again.");
+          } finally {
             setLoading(false);
-            return;
           }
-          router.refresh();
         },
         modal: { ondismiss: () => setLoading(false) },
       });
@@ -94,6 +106,9 @@ export default function RegisterButton({
 
   return (
     <div className="text-right">
+      {registrationFeePaise > 0 && paymentMode === "test" && (
+        <p className="mb-2 text-xs text-amber-300">Test checkout · No real money will be charged</p>
+      )}
       {registrationFeePaise > 0 && (
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"

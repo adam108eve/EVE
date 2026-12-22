@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
 import { completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
-import { verifyWebhookSignature } from "@/lib/razorpay";
+import { checkoutMode, verifyWebhookSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
 
   const signature = req.headers.get("x-razorpay-signature");
   const eventId = req.headers.get("x-razorpay-event-id");
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!webhookSecret) return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret || !checkoutMode()) return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   if (!signature || !eventId || eventId.length > 255) return NextResponse.json({ error: "Missing or invalid webhook headers." }, { status: 400 });
   if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) return NextResponse.json({ error: "Invalid webhook signature." }, { status: 400 });
 

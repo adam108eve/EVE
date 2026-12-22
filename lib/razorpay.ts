@@ -2,10 +2,20 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export type RazorpayConfig = { keyId: string; keySecret: string };
 
+export function checkoutMode(): "test" | "live" | null {
+  const id = process.env.RAZORPAY_KEY_ID?.trim();
+  const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const webhook = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  if (!id || !secret || !webhook || webhook === secret) return null;
+  if (id.startsWith("rzp_test_")) return "test";
+  if (process.env.TEST_SIGNUPS !== "true" && id.startsWith("rzp_live_")) return "live";
+  return null;
+}
+
 export function getRazorpayConfig(): RazorpayConfig {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
-  if (!keyId || !keySecret) throw new Error("Razorpay is not configured.");
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret || !checkoutMode()) throw new Error("Razorpay is not configured.");
   return { keyId, keySecret };
 }
 

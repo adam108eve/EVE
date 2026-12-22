@@ -1,3 +1,5 @@
+import { createHmac, randomUUID } from "node:crypto";
+import { checkoutMode, getRazorpayConfig } from "../../lib/razorpay.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -19,6 +21,8 @@ const { POST: login } = await import("../../app/api/auth/login/route.ts");
 const { POST: submit } = await import("../../app/api/hackathons/[id]/submit/route.ts");
 const { POST: order } = await import("../../app/api/hackathons/[id]/payment-order/route.ts");
 const { stagedKey } = await import("../../lib/storage.ts");
+const { POST: verify } = await import("../../app/api/hackathons/[id]/verify-payment/route.ts");
+const { POST: webhook } = await import("../../app/api/webhooks/razorpay/route.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -149,4 +153,78 @@ test("migration protects both registration paths, archives timestamps and clears
   assert.match(sql, /OLD\."submittedAt"/);
   assert.match(sql, /NEW.score := NULL/);
   assert.match(sql, /NEW."adminFeedback" := NULL/);
+});
+
+function paymentSetup(t, responses) {
+  const calls = mockProvider(t, responses);
+  process.env.RAZORPAY_KEY_ID = "rzp_test_example";
+  process.env.RAZORPAY_KEY_SECRET = randomUUID();
+  process.env.RAZORPAY_WEBHOOK_SECRET = randomUUID();
+  return calls;
+}
+
+const paidEvent = { ...event, endAt: "2099-01-01T00:00:00Z", registrationFeePaise: 5000, maxRealParticipants: 5 };
+const payment = { id: "pay_example", order_id: "order_example", amount: 5000, currency: "INR", status: "captured" };
+const attempt = { orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
+const signature = (body, key) => createHmac("sha256", key).update(body).digest("hex");
+
+test("checkout requires distinct secrets and refuses live keys during signup testing", (t) => {
+  paymentSetup(t, []);
+  assert.equal(checkoutMode(), "test");
+  process.env.RAZORPAY_KEY_ID = "rzp_live_example";
+  assert.throws(getRazorpayConfig);
+  process.env.RAZORPAY_KEY_ID = "rzp_test_example";
+  process.env.RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_KEY_SECRET;
+  assert.equal(checkoutMode(), null);
+});
+
+test("checkout creates an INR order at the stored fee and never returns the secret", async (t) => {
+  const calls = paymentSetup(t, [
+    ["/rest/v1/users", [profile]], ["/rest/v1/hackathons", [paidEvent]], ["/rest/v1/registrations", []],
+    ["/rest/v1/registrations", Response.json([], { headers: { "Content-Range": "*/0" } })],
+    ["/rest/v1/registration_payment_orders", []], ["/v1/orders", { id: payment.order_id }],
+    ["/rest/v1/registration_payment_orders", [attempt]],
+  ]);
+  const res = await order(authenticated(), params);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.orderId, payment.order_id);
+  assert.equal(calls.find((call) => call.path === "/v1/orders").body.amount, paidEvent.registrationFeePaise);
+  assert.equal(data.currency, "INR");
+  assert.equal(JSON.stringify(data).includes(process.env.RAZORPAY_KEY_SECRET), false);
+});
+
+test("a signed checkout registers only after Razorpay confirms capture", async (t) => {
+  paymentSetup(t, [
+    ["/rest/v1/users", [profile]], ["/rest/v1/registration_payment_orders", [attempt]],
+    ["/v1/payments/pay_example", payment], ["/rest/v1/registration_payment_orders", [attempt]],
+    ["/rest/v1/rpc/complete_paid_registration", { ok: true, registration: { id: "seat" } }],
+  ]);
+  const req = authenticated();
+  req.json = async () => ({
+    razorpay_order_id: payment.order_id, razorpay_payment_id: payment.id,
+    razorpay_signature: signature(payment.order_id + "|" + payment.id, process.env.RAZORPAY_KEY_SECRET),
+  });
+  const response = await verify(req, params);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).registration.id, "seat");
+});
+
+test("signed capture webhook recovers a closed browser and ignores duplicate delivery", async (t) => {
+  const calls = paymentSetup(t, [
+    ["/rest/v1/razorpay_webhook_events", []], ["/rest/v1/registration_payment_orders", [attempt]],
+    ["/rest/v1/registration_payment_orders", [attempt]],
+    ["/rest/v1/rpc/complete_paid_registration", { ok: true, registration: { id: "seat" } }],
+    ["/rest/v1/razorpay_webhook_events", [{ eventId: "webhook" }]],
+    ["/rest/v1/razorpay_webhook_events", [{ eventId: "webhook" }]],
+  ]);
+  const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: payment } } });
+  const deliver = (key) => webhook(new Request("https://app.invalid/", { method: "POST", body,
+    headers: { "x-razorpay-event-id": "webhook", "x-razorpay-signature": signature(body, key) },
+  }));
+  assert.ok((await deliver(process.env.RAZORPAY_KEY_SECRET)).status >= 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await deliver(process.env.RAZORPAY_WEBHOOK_SECRET)).status, 200);
+  assert.equal((await (await deliver(process.env.RAZORPAY_WEBHOOK_SECRET)).json()).duplicate, true);
+  assert.equal(calls.filter((call) => call.path.endsWith("complete_paid_registration")).length, 1);
 });

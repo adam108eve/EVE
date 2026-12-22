@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import RegisterButton from "./RegisterButton";
+import { checkoutMode } from "@/lib/razorpay";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -99,7 +100,7 @@ export default async function HackathonDetailPage({ params }: Props) {
                   Registrations Full
                 </span>
               ) : session ? (
-                <RegisterButton hackathonId={id} status={hackathon.status} registrationFeePaise={hackathon.registrationFeePaise} />
+                <RegisterButton hackathonId={id} status={hackathon.status} registrationFeePaise={hackathon.registrationFeePaise} paymentMode={checkoutMode()} />
               ) : (
                 <Link
                   href={`/login?redirect=/hackathons/${id}`}
