@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
-import { dbOne, dbUpdate } from "@/lib/supabase-db";
-import { completePaidRegistration, type CapturedPayment } from "@/lib/registrationPayments";
-import { getRazorpayConfig, razorpayRequest, refundPayment, verifyCheckoutSignature } from "@/lib/razorpay";
+import { dbOne } from "@/lib/supabase-db";
+import { completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
+import { getRazorpayConfig, razorpayRequest, verifyCheckoutSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
@@ -12,18 +12,6 @@ const callbackSchema = z.object({
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/i),
 });
-
-async function refundIfRequired(payment: CapturedPayment) {
-  await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status: "REFUND_REQUIRED", paymentId: payment.id, updatedAt: new Date().toISOString() });
-  try {
-    const status = await refundPayment(payment.id, payment.amount);
-    await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status, updatedAt: new Date().toISOString() });
-    return status;
-  } catch (error) {
-    console.error("Razorpay refund initiation failed; manual refund is required.", error);
-    return "REFUND_REQUIRED" as const;
-  }
-}
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromRequest(req);
@@ -56,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const registration = await completePaidRegistration(payment);
       return NextResponse.json({ registration });
     } catch (error) {
-      if (error instanceof Error && ["FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
+      if (error instanceof Error && ["REFUND_PENDING", "FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
         const refundStatus = await refundIfRequired(payment);
         return NextResponse.json({
           error: refundStatus === "REFUND_REQUIRED"

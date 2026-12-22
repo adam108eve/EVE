@@ -1,3 +1,4 @@
+import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbCount, dbOne, dbUpdate, dbSelect } from "@/lib/supabase-db";
@@ -9,13 +10,13 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
-    const hackathon = await dbOne<Record<string, unknown>>("hackathons", { id });
+    const hackathon = await dbOne<Schedule>("hackathons", { id });
     if (!hackathon) return NextResponse.json({ error: "Not found." }, { status: 404 });
     const [registrationCount, announcements] = await Promise.all([
       dbCount("registrations", { hackathonId: id }),
       dbSelect("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
     ]);
-    return NextResponse.json({ ...hackathon, announcements, _count: { registrations: registrationCount } });
+    return NextResponse.json({ ...hackathon, status: eventStatus(hackathon), announcements, _count: { registrations: registrationCount } });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { indiaTime, toInstant } from "@/lib/hackathonTiming";
 import Link from "next/link";
 
 interface HackathonFormProps {
@@ -26,8 +27,8 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
     title: initialData?.title ?? "",
     description: initialData?.description ?? "",
     rules: initialData?.rules ?? "",
-    startAt: initialData?.startAt ? new Date(initialData.startAt).toISOString().slice(0, 16) : "",
-    endAt: initialData?.endAt ? new Date(initialData.endAt).toISOString().slice(0, 16) : "",
+    startAt: initialData?.startAt ? indiaTime(initialData.startAt) : "",
+    endAt: initialData?.endAt ? indiaTime(initialData.endAt) : "",
     status: initialData?.status ?? "UPCOMING",
     totalSlots: initialData?.totalSlots ?? 100,
     maxRealParticipants: initialData?.maxRealParticipants ?? 5,
@@ -43,8 +44,8 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
 
     const payload = {
       ...form,
-      startAt: new Date(form.startAt).toISOString(),
-      endAt: new Date(form.endAt).toISOString(),
+      startAt: toInstant(form.startAt, initialData?.startAt),
+      endAt: toInstant(form.endAt, initialData?.endAt),
       totalSlots: Number(form.totalSlots),
       maxRealParticipants: Number(form.maxRealParticipants),
       registrationFeePaise: Math.round(Number(form.registrationFeeRupees) * 100),
@@ -60,7 +61,8 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(typeof data.error === "string" ? data.error : "Failed to save hackathon.");
+        const message = Object.values(data.error ?? {}).flat().find((value) => typeof value === "string");
+        setError(typeof data.error === "string" ? data.error : message ?? "Failed to save hackathon.");
       } else {
         router.push("/admin");
         router.refresh();
@@ -104,11 +106,11 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Start Date & Time</label>
+              <label className="block text-sm font-medium text-gray-300 mb-1.5">Start Date & Time (IST, UTC+05:30)</label>
               <input type="datetime-local" required value={form.startAt} onChange={e => setForm({...form, startAt: e.target.value})} className={inputClass} />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">End Date & Time</label>
+              <label className="block text-sm font-medium text-gray-300 mb-1.5">End Date & Time (IST, UTC+05:30)</label>
               <input type="datetime-local" required value={form.endAt} onChange={e => setForm({...form, endAt: e.target.value})} className={inputClass} />
             </div>
           </div>

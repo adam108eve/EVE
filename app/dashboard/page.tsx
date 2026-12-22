@@ -1,3 +1,4 @@
+import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow, RegistrationRow, SubmissionRow, UserRow } from "@/lib/db-types";
@@ -9,6 +10,7 @@ import LogoutButton from "./LogoutButton";
 type DashboardRegistration = Omit<RegistrationRow, "hackathon" | "submission"> & {
   hackathon: HackathonRow;
   submission: SubmissionRow | null;
+  history?: { submittedAt: string }[];
 };
 
 type DashboardUser = Omit<UserRow, "registrations"> & { registrations: DashboardRegistration[] };
@@ -51,13 +53,23 @@ export default async function DashboardPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [user] = await dbSelect<DashboardUser>("users", {
-    select: "*,registrations:registrations(*,hackathon:hackathons(*),submission:submissions(*))",
-    id: `eq.${session.sub}`, "registrations.order": "createdAt.desc", limit: "1",
+  const loadProfile = (history: boolean) => dbSelect<DashboardUser>("users", {
+    select: "name,email,college,registrations:registrations(*,hackathon:hackathons(*),submission:submissions(*)" +
+      (history ? ",history:submission_history(submittedAt)" : "") + ")",
+    id: "eq." + session.sub, "registrations.order": "createdAt.desc", limit: "1",
+  });
+  const [user] = await loadProfile(true).catch((error: unknown) => {
+    // During a rolling upgrade the history relationship may not be in PostgREST yet.
+    if (error && typeof error === "object" && "code" in error &&
+        ["PGRST200", "PGRST205", "42P01"].includes(String(error.code))) return loadProfile(false);
+    throw error;
   });
 
   const profile = user ?? { name: session.name, email: session.email, college: null, registrations: [] };
-  const registrations = profile.registrations ?? [];
+  const registrations = (profile.registrations ?? []).map((registration) => ({
+    ...registration, hackathon: { ...registration.hackathon, status: eventStatus(registration.hackathon) },
+  }));
+  const activeRegistration = registrations.find(({ hackathon }) => hackathon.status === "LIVE");
   const submissions = registrations.flatMap((registration) => registration.submission ? [{ registration, submission: registration.submission }] : []);
   const reviewedCount = submissions.filter(({ submission }) => submission.score !== null).length;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -75,6 +87,7 @@ export default async function DashboardPage() {
   };
   for (const registration of registrations) {
     addActivity(registration.createdAt);
+    for (const prior of registration.history ?? []) addActivity(prior.submittedAt);
     if (registration.submission) addActivity(registration.submission.submittedAt);
   }
   const gridStart = new Date(firstDay);
@@ -116,6 +129,9 @@ export default async function DashboardPage() {
   const activity = registrations.flatMap((registration) => {
     const items: Array<{ label: string; date: string; kind: "joined" | "submitted" }> = [{ label: `Joined ${registration.hackathon.title}`, date: registration.createdAt, kind: "joined" }];
     if (registration.submission) items.push({ label: `Submitted ${registration.submission.title}`, date: registration.submission.submittedAt, kind: "submitted" });
+    for (const prior of registration.history ?? []) {
+      items.push({ label: "Submitted to " + registration.hackathon.title, date: prior.submittedAt, kind: "submitted" });
+    }
     return items;
   }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 4);
 
@@ -261,7 +277,7 @@ export default async function DashboardPage() {
                     <Link href={`/hackathons/${registration.hackathon.id}`} className="text-sm text-amber-400 hover:text-amber-300">Details</Link>
                   </article>)}</div> : <div className="px-5 py-8 text-center sm:px-6">
                     <p className="text-sm text-gray-400">No submissions yet. Your next idea could be the first.</p>
-                    <Link href={registrations[0] ? `/hackathons/${registrations[0].hackathon.id}/submit` : "/hackathons"} className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-amber-400 hover:text-amber-300">{registrations[0] ? "Start a submission" : "Find your first hackathon"}<Icon name="arrow" className="h-4 w-4" /></Link>
+                    <Link href={activeRegistration ? `/hackathons/${activeRegistration.hackathon.id}/submit` : "/hackathons"} className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-amber-400 hover:text-amber-300">{activeRegistration ? "Start a submission" : "Browse hackathons"}<Icon name="arrow" className="h-4 w-4" /></Link>
                   </div>}
               </section>
             </div>
@@ -278,7 +294,7 @@ export default async function DashboardPage() {
                       <div className="min-w-0"><Link href={`/hackathons/${hackathon.id}`} className="line-clamp-2 text-sm font-medium text-gray-100 hover:text-amber-300">{hackathon.title}</Link><p className="mt-1 text-xs text-gray-500">{hackathon.status === "LIVE" ? "Challenge in progress" : hackathon.status === "UPCOMING" ? `Starts ${formatDate(hackathon.startAt)}` : "Challenge ended"}</p></div>
                       <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusStyle(hackathon.status)}`}>{hackathon.status === "LIVE" ? "Live" : hackathon.status === "UPCOMING" ? "Upcoming" : "Ended"}</span>
                     </div>
-                    <div className="mt-3">{submission ? <Link href={`/hackathons/${hackathon.id}`} className="inline-flex items-center gap-1.5 text-xs text-emerald-300"><Icon name="check" className="h-3.5 w-3.5" /> Submission received</Link> : hackathon.status !== "ENDED" ? <Link href={`/hackathons/${hackathon.id}/submit`} className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300">Continue quest <Icon name="arrow" className="h-3.5 w-3.5" /></Link> : <span className="text-xs text-gray-500">No submission</span>}</div>
+                    <div className="mt-3">{submission ? <Link href={`/hackathons/${hackathon.id}`} className="inline-flex items-center gap-1.5 text-xs text-emerald-300"><Icon name="check" className="h-3.5 w-3.5" /> Submission received</Link> : hackathon.status === "LIVE" ? <Link href={`/hackathons/${hackathon.id}/submit`} className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300">Continue quest <Icon name="arrow" className="h-3.5 w-3.5" /></Link> : <span className="text-xs text-gray-500">No submission</span>}</div>
                   </article>)}</div> : <div className="px-5 py-8 text-center">
                   <span className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-gray-800 text-amber-300"><Icon name="layers" className="h-5 w-5" /></span>
                   <p className="mt-3 text-sm font-medium text-gray-200">Your quests begin here</p>

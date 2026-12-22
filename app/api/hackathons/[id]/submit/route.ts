@@ -1,7 +1,10 @@
+import { z } from "zod";
+import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
+import { INLINE_LIMIT, ZIP_LIMIT } from "@/lib/submissionUpload";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne, dbUpsert } from "@/lib/supabase-db";
-import { uploadFile, deleteFile, validateZip } from "@/lib/storage";
+import { uploadFile, deleteFile, getFileBuffer, signStagedUpload, stagedKey, validateZip } from "@/lib/storage";
 import { submissionSchema } from "@/lib/validations";
 import { rateLimit } from "@/lib/rateLimit";
 
@@ -20,14 +23,13 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { id: hackathonId } = await params;
 
     // Check registered
-    const registration = await dbOne<{ id: string; hackathon: { endAt: string }; submission: { zipPath: string } | null }>(
-      "registrations", { userId: session.sub, hackathonId }, "id,hackathon:hackathons(endAt),submission:submissions(zipPath)"
+    const registration = await dbOne<{ id: string; hackathon: Schedule; submission: { zipPath: string } | null }>(
+      "registrations", { userId: session.sub, hackathonId }, "id,hackathon:hackathons(status,startAt,endAt),submission:submissions(zipPath)"
     );
     if (!registration) return NextResponse.json({ error: "Not registered for this hackathon." }, { status: 403 });
 
-    // Check deadline
-    if (Date.now() > new Date(registration.hackathon.endAt).getTime()) {
-      return NextResponse.json({ error: "Submission deadline has passed." }, { status: 400 });
+    if (eventStatus(registration.hackathon) !== "LIVE") {
+      return NextResponse.json({ error: "Submissions are only open during a live hackathon." }, { status: 400 });
     }
 
     const contentLengthHeader = req.headers.get("content-length");
@@ -35,30 +37,55 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!Number.isFinite(contentLength) || contentLength <= 0) {
       return NextResponse.json({ error: "A valid Content-Length header is required for ZIP uploads." }, { status: 411 });
     }
-    if (contentLength > 52 * 1024 * 1024) {
-      return NextResponse.json({ error: "File exceeds 50 MB limit." }, { status: 413 });
+    if (contentLength > INLINE_LIMIT + 128 * 1024) {
+      return NextResponse.json({ error: "Use the large file upload option." }, { status: 413 });
     }
     const formData = await req.formData();
     const title = formData.get("title") as string;
     const description = formData.get("description") as string;
     const repoUrl = (formData.get("repoUrl") as string) || undefined;
-    const file = formData.get("file") as File | null;
-
-    if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
-    if (file.size > 50 * 1024 * 1024) {
-      return NextResponse.json({ error: "File exceeds 50 MB limit." }, { status: 413 });
-    }
-
     const parsed = submissionSchema.safeParse({ title, description, repoUrl: repoUrl || "" });
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const validation = validateZip(buffer, file.name, buffer.length);
+    if (formData.get("action") === "prepare") {
+      const limit = await rateLimit("stage:" + session.sub, 10, 60 * 60 * 1000);
+      if (!limit.allowed) return NextResponse.json({ error: "Too many large uploads. Try later." }, { status: 429 });
+      return NextResponse.json(await signStagedUpload(registration.id), { headers: { "Cache-Control": "no-store" } });
+    }
+
+    const uploadId = formData.get("uploadId");
+    const file = formData.get("file");
+    let buffer: Buffer;
+    let filename: string;
+    if (uploadId !== null) {
+      const parsedId = z.uuid().safeParse(uploadId);
+      if (!parsedId.success || file) return NextResponse.json({ error: "Invalid upload." }, { status: 400 });
+      const staged = "supabase:" + stagedKey(registration.id, parsedId.data);
+      filename = "project.zip";
+      try {
+        buffer = await getFileBuffer(staged);
+      } catch {
+        return NextResponse.json({ error: "Upload unavailable. Select the ZIP and retry." }, { status: 400 });
+      } finally {
+        await deleteFile(staged);
+      }
+    } else {
+      if (!(file instanceof File)) return NextResponse.json({ error: "No file provided." }, { status: 400 });
+      if (file.size > INLINE_LIMIT) return NextResponse.json({ error: "Please retry using the large upload option." }, { status: 413 });
+      filename = file.name;
+      buffer = Buffer.from(await file.arrayBuffer());
+    }
+    if (buffer.length > ZIP_LIMIT) return NextResponse.json({ error: "File exceeds 50 MB limit." }, { status: 413 });
+    const validation = validateZip(buffer, filename, buffer.length);
     if (!validation.valid) return NextResponse.json({ error: validation.error }, { status: 400 });
 
-    const { relativePath, size } = await uploadFile(hackathonId, buffer, file.name);
+    const { relativePath, size } = await uploadFile(hackathonId, buffer, filename);
+    if (eventStatus(registration.hackathon) !== "LIVE") {
+      await deleteFile(relativePath);
+      return NextResponse.json({ error: "Submission deadline has passed." }, { status: 400 });
+    }
     let submission;
     try {
       submission = await dbUpsert("submissions", {
@@ -68,10 +95,18 @@ export async function POST(req: NextRequest, { params }: Params) {
           repoUrl: parsed.data.repoUrl || null,
           zipPath: relativePath,
           zipSize: size,
+          score: null,
+          adminFeedback: null,
           submittedAt: new Date().toISOString(),
         }, ["registrationId"]);
     } catch (error) {
-      await deleteFile(relativePath);
+      // A network timeout may arrive after commit. Only delete on a confirmed rejection.
+      if (error && typeof error === "object" && "status" in error && Number(error.status) < 500) {
+        await deleteFile(relativePath);
+        if ("code" in error && error.code === "P1001") {
+          return NextResponse.json({ error: "Submissions are closed." }, { status: 400 });
+        }
+      }
       throw error;
     }
 

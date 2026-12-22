@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { INLINE_LIMIT, ZIP_LIMIT } from "@/lib/submissionUpload";
 import { useRouter } from "next/navigation";
 
 export default function SubmitPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,8 @@ function SubmitForm({ params }: { params: Promise<{ id: string }> }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!file) { setError("Please select a .zip file."); return; }
+    if (!file.name.toLowerCase().endsWith(".zip")) { setError("Only ZIP files are accepted."); return; }
+    if (file.size > ZIP_LIMIT) { setError("File exceeds 50 MB limit."); return; }
     setError("");
     setLoading(true);
 
@@ -27,10 +30,29 @@ function SubmitForm({ params }: { params: Promise<{ id: string }> }) {
       fd.append("title", form.title);
       fd.append("description", form.description);
       fd.append("repoUrl", form.repoUrl);
-      fd.append("file", file);
+      const endpoint = "/api/hackathons/" + encodeURIComponent(id) + "/submit";
+      if (file.size > INLINE_LIMIT) {
+        fd.set("action", "prepare");
+        const prepare = await fetch(endpoint, { method: "POST", body: fd });
+        const ticket = await prepare.json().catch(() => null);
+        if (!prepare.ok || !ticket?.uploadUrl || !ticket?.uploadId) {
+          setError(typeof ticket?.error === "string" ? ticket.error : "Check the project details and retry.");
+          return;
+        }
+        const upload = await fetch(ticket.uploadUrl, {
+          method: "PUT", body: file, credentials: "omit", redirect: "error",
+          headers: { "Content-Type": "application/zip" },
+        });
+        if (!upload.ok) { setError("Storage rejected the ZIP. Check the file size and retry."); return; }
+        fd.delete("action");
+        fd.set("uploadId", ticket.uploadId);
+      } else {
+        fd.append("file", file);
+      }
 
-      const res = await fetch(`/api/hackathons/${id}/submit`, { method: "POST", body: fd });
-      const data = await res.json();
+      const res = await fetch(endpoint, { method: "POST", body: fd });
+      if (res.status === 413) { setError("Upload too large. Max size is 50 MB."); return; }
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (typeof data.error === "string") {
           setError(data.error);
@@ -122,7 +144,6 @@ function SubmitForm({ params }: { params: Promise<{ id: string }> }) {
                 <input
                   type="file"
                   accept=".zip"
-                  required
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   className="hidden"
                   id="zipFile"

@@ -1,3 +1,4 @@
+import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow } from "@/lib/db-types";
@@ -8,7 +9,7 @@ export default async function HackathonsPage() {
   const session = await getSession();
   const rows = await dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "startAt.asc" });
   const hackathons = rows.map(({ registrations, ...row }) => ({
-    ...row, _count: { registrations: registrations?.[0]?.count ?? 0 },
+    ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
   }));
 
   const user = session

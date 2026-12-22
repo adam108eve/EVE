@@ -1,3 +1,4 @@
+import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbCount, dbOne, dbSelect } from "@/lib/supabase-db";
 import type { AnnouncementRow, HackathonRow, RegistrationRow } from "@/lib/db-types";
@@ -17,7 +18,7 @@ export default async function HackathonDetailPage({ params }: Props) {
     dbSelect<AnnouncementRow>("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
     dbCount("registrations", { hackathonId: id }),
   ]);
-  const hackathon = hackathonBase ? { ...hackathonBase, announcements: announcementRows, _count: { registrations: registrationCount } } : null;
+  const hackathon = hackathonBase ? { ...hackathonBase, status: eventStatus(hackathonBase), announcements: announcementRows, _count: { registrations: registrationCount } } : null;
 
   if (!hackathon) notFound();
 
@@ -74,7 +75,7 @@ export default async function HackathonDetailPage({ params }: Props) {
                   <span className="bg-green-500/10 text-green-400 border border-green-500/20 text-sm px-3 py-1.5 rounded-lg">
                     Registered ✓
                   </span>
-                  {hackathon.status !== "ENDED" && (
+                  {hackathon.status === "LIVE" && (
                     <Link
                       href={`/hackathons/${id}/submit`}
                       className="bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm px-4 py-1.5 rounded-lg font-medium transition-colors"
@@ -91,6 +92,8 @@ export default async function HackathonDetailPage({ params }: Props) {
                     </Link>
                   )}
                 </div>
+              ) : hackathon.status === "ENDED" ? (
+                <span className="text-sm text-gray-400">Registrations closed</span>
               ) : isFull ? (
                 <span className="bg-red-500/10 text-red-400 border border-red-500/20 text-sm px-4 py-1.5 rounded-lg">
                   Registrations Full

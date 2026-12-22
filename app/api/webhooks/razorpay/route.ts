@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbInsert, dbOne, dbUpdate } from "@/lib/supabase-db";
-import { completePaidRegistration, type CapturedPayment } from "@/lib/registrationPayments";
-import { refundPayment, verifyWebhookSignature } from "@/lib/razorpay";
+import { dbInsert, dbOne } from "@/lib/supabase-db";
+import { completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
+import { verifyWebhookSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
@@ -9,16 +9,6 @@ type RazorpayEvent = {
   event?: string;
   payload?: { payment?: { entity?: CapturedPayment } };
 };
-
-async function refundIfRequired(payment: CapturedPayment) {
-  await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status: "REFUND_REQUIRED", paymentId: payment.id, updatedAt: new Date().toISOString() });
-  try {
-    const status = await refundPayment(payment.id, payment.amount);
-    await dbUpdate("registration_payment_orders", { orderId: payment.order_id }, { status, updatedAt: new Date().toISOString() });
-  } catch (error) {
-    console.error("Razorpay webhook refund initiation failed; manual refund is required.", error);
-  }
-}
 
 export async function POST(req: NextRequest) {
   const rawBody = Buffer.from(await req.arrayBuffer());
@@ -49,7 +39,7 @@ export async function POST(req: NextRequest) {
         if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
         try { await completePaidRegistration(payment); }
         catch (error) {
-          if (error instanceof Error && ["FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
+          if (error instanceof Error && ["REFUND_PENDING", "FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
             await refundIfRequired(payment);
           } else {
             throw error;

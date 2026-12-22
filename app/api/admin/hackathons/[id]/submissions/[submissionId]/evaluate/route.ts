@@ -25,11 +25,11 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (!existing || (existing as { registration?: { hackathonId: string } }).registration?.hackathonId !== hackathonId) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });
     }
-    const [submission] = await dbUpdate("submissions", { id: submissionId }, {
+    const [submission] = await dbUpdate("submissions", { id: submissionId, submittedAt: parsed.data.submittedAt }, {
         score: parsed.data.score,
         adminFeedback: parsed.data.adminFeedback,
     });
-    if (!submission) return NextResponse.json({ error: "Not found." }, { status: 404 });
+    if (!submission) return NextResponse.json({ error: "This project has changed. Reload before grading." }, { status: 409 });
     return NextResponse.json(submission);
   } catch (error) {
     console.error(error);

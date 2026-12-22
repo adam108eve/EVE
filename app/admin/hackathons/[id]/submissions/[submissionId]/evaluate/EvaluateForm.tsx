@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 export default function EvaluateForm({
   hackathonId,
   submissionId,
+  submittedAt,
   initialScore,
   initialFeedback,
 }: {
   hackathonId: string;
   submissionId: string;
+  submittedAt: string;
   initialScore?: number;
   initialFeedback: string;
 }) {
@@ -29,10 +31,10 @@ export default function EvaluateForm({
       const res = await fetch(`/api/admin/hackathons/${hackathonId}/submissions/${submissionId}/evaluate`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ score: parseFloat(score), adminFeedback: feedback }),
+        body: JSON.stringify({ submittedAt, score: parseFloat(score), adminFeedback: feedback }),
       });
       const data = await res.json();
-      if (!res.ok) setError(data.error ?? "Failed.");
+      if (!res.ok) setError(typeof data.error === "string" ? data.error : "Check the score and feedback.");
       else {
         setSuccess(true);
         router.refresh();

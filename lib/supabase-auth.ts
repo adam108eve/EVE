@@ -1,6 +1,7 @@
 import { supabaseHeaders } from "./supabase-headers";
 
-type SupabaseAuthUser = {
+export type SupabaseAuthUser = {
+  app_metadata?: { test_signup?: boolean };
   id: string;
   email?: string;
   user_metadata?: { name?: string; college?: string };
@@ -79,37 +80,56 @@ export async function signUpWithSupabase(
   email: string,
   password: string,
   metadata: { name: string; college: string | null }
-) {
+): Promise<SupabaseAuthSession> {
   const { anonKey } = config();
-  return authRequest<SupabaseAuthSession>("signup", anonKey, {
+  if (testSignupsEnabled()) {
+    // Create only. Never confirm or change an existing identity by email.
+    const created = await createSupabaseUser(email, password, metadata, true);
+    if (!created.id || created.email?.toLowerCase() !== email || !created.app_metadata?.test_signup) {
+      throw new Error("Invalid test identity.");
+    }
+    const session = await signInWithSupabase(email, password);
+    if (session.user?.id !== created.id || !session.user.app_metadata?.test_signup ||
+        !session.access_token || !session.refresh_token) throw new Error("Invalid test session.");
+    return session;
+  }
+
+  const result = await authRequest<SupabaseAuthSession | SupabaseAuthUser>("signup", anonKey, {
     email,
     password,
     data: metadata,
   });
+  // GoTrue returns a bare user when it needs email confirmation.
+  return "user" in result ? result : { user: result };
 }
 
 export async function createSupabaseUser(
   email: string,
   password: string,
-  metadata: { name: string; college: string | null }
+  metadata: { name: string; college: string | null },
+  testSignup = false
 ) {
   const { serviceKey } = config();
   return authRequest<SupabaseAuthUser>("admin/users", serviceKey, {
     email,
     password,
     email_confirm: true,
+    ...(testSignup ? { app_metadata: { test_signup: true } } : {}),
     user_metadata: metadata,
   });
 }
 
-export async function deleteSupabaseUser(id: string) {
-  const { url, serviceKey } = config();
-  const response = await fetch(`${url}/auth/v1/admin/users/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: supabaseHeaders(serviceKey),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("Could not roll back the Supabase Auth user.");
+export function testSignupsEnabled() {
+  return process.env.TEST_SIGNUPS === "true";
+}
+
+export function canUseIdentity(user: SupabaseAuthUser, role: string) {
+  return !user.app_metadata?.test_signup || (testSignupsEnabled() && role === "USER");
+}
+
+export function authErrorCode(error: unknown) {
+  return error && typeof error === "object" && "code" in error &&
+    typeof error.code === "string" && /^[a-z0-9_-]{1,64}$/i.test(error.code) ? error.code : "";
 }
 
 export function getSupabaseAuthErrorStatus(error: unknown) {

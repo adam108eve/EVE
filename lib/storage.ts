@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from "node:crypto";
+import { ZIP_LIMIT as MAX_SIZE } from "./submissionUpload";
 import path from "node:path";
 import { supabaseHeaders } from "./supabase-headers";
 import fs from "node:fs/promises";
@@ -5,7 +7,6 @@ import { nanoid } from "nanoid";
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { resolveLocalStoragePath } from "@/lib/localStoragePath";
 
-const MAX_SIZE = 50 * 1024 * 1024;
 const MAX_UNCOMPRESSED_SIZE = 500 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 10_000;
 const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
@@ -28,6 +29,30 @@ function objectUrl(key: string) {
   assertSupabaseStorageConfig();
   const encodedKey = key.split("/").map(encodeURIComponent).join("/");
   return `${supabaseUrl}/storage/v1/object/${encodeURIComponent(supabaseBucket)}/${encodedKey}`;
+}
+
+// Only the server selects object paths. Signed uploads can never overwrite a final ZIP.
+export function stagedKey(registrationId: string, uploadId: string) {
+  if (!/^[a-f0-9-]{36}$/.test(uploadId)) throw new Error("Invalid upload id.");
+  const owner = createHash("sha256").update(registrationId).digest("hex");
+  return "_staging/" + owner + "/" + uploadId + ".zip";
+}
+
+export async function signStagedUpload(registrationId: string) {
+  const uploadId = randomUUID();
+  const key = stagedKey(registrationId, uploadId);
+  const endpoint = objectUrl(key).replace("/storage/v1/object/", "/storage/v1/object/upload/sign/");
+  const response = await fetch(endpoint, {
+    method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: "{}", cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Could not authorize ZIP upload.");
+  const { url } = await response.json();
+  const token = new URL(url, endpoint).searchParams.get("token");
+  if (!token) throw new Error("Missing upload authorization.");
+  const signed = new URL(endpoint);
+  signed.searchParams.set("token", token);
+  return { uploadId, uploadUrl: signed.href };
 }
 
 export function assertProductionStorageConfig() {
@@ -56,7 +81,7 @@ export async function uploadFile(
     cache: "no-store",
   });
   if (!response.ok) {
-    console.error("Supabase Storage upload failed:", response.status, await response.text());
+    console.error("Supabase Storage upload failed:", response.status);
     throw new Error("Could not store the submission file.");
   }
   return { storedPath: key, relativePath: `supabase:${key}`, size: buffer.length };
@@ -72,7 +97,7 @@ export async function deleteFile(relativePath: string): Promise<void> {
         body: JSON.stringify({ prefixes: [key] }),
         cache: "no-store",
       });
-      if (!response.ok) console.error("Supabase Storage delete failed:", response.status, await response.text());
+      if (!response.ok) console.error("Supabase Storage delete failed:", response.status);
       return;
     }
 

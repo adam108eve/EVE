@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseUser, type SupabaseAuthSession } from "@/lib/supabase-auth";
+import { canUseIdentity, getSupabaseUser, type SupabaseAuthSession } from "@/lib/supabase-auth";
 import { dbOne } from "@/lib/supabase-db";
 
 export interface JWTPayload {
@@ -27,7 +27,7 @@ async function resolveSession(accessToken: string): Promise<JWTPayload | null> {
   const authUser = await getSupabaseUser(accessToken);
   if (!authUser) return null;
   const user = await dbOne<{ id: string; email: string; role: string; name: string }>("users", { authUserId: authUser.id });
-  if (!user) return null;
+  if (!user || !canUseIdentity(authUser, user.role)) return null;
   // Database roles are authoritative, so demotions take effect immediately.
   if (user.role !== "USER" && user.role !== "ADMIN") return null;
   return { sub: user.id, email: user.email, role: user.role, name: user.name };

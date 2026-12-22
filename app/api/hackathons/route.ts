@@ -1,3 +1,4 @@
+import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert, dbSelect } from "@/lib/supabase-db";
@@ -10,14 +11,13 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status");
 
     if (status && !["UPCOMING", "LIVE", "ENDED"].includes(status)) return NextResponse.json({ error: "Invalid status." }, { status: 400 });
-    const hackathons = await dbSelect<Record<string, unknown>>("hackathons", {
+    const hackathons = await dbSelect<Schedule & { registrations: Array<{ count: number }> }>("hackathons", {
       select: "id,title,description,startAt,endAt,status,totalSlots,maxRealParticipants,registrationFeePaise,resultsPublished,registrations(count)",
-      ...(status ? { status: `eq.${status}` } : {}),
       order: "startAt.asc",
     });
     return NextResponse.json(hackathons.map(({ registrations, ...h }) => ({
-      ...h, _count: { registrations: (registrations as Array<{ count: number }> | undefined)?.[0]?.count ?? 0 },
-    })));
+      ...h, status: eventStatus(h), _count: { registrations: registrations?.[0]?.count ?? 0 },
+    })).filter((row) => !status || row.status === status));
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });

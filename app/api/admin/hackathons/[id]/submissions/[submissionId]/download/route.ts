@@ -25,11 +25,19 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
   const filename = submission.zipPath.split("/").pop() ?? "submission.zip";
 
-  return new NextResponse(new Uint8Array(buffer), {
+  let offset = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= buffer.length) return controller.close();
+      controller.enqueue(new Uint8Array(buffer.subarray(offset, offset + 65536)));
+      offset += 65536;
+    },
+  });
+  return new NextResponse(stream, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="${filename}"`,
-      "Content-Length": String(buffer.length),
+      "Cache-Control": "private, no-store",
     },
   });
 }

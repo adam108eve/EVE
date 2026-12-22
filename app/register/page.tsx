@@ -14,6 +14,7 @@ export default function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setNotice("");
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
@@ -29,7 +30,7 @@ export default function RegisterPage() {
         setError(typeof data.error === "string" ? data.error : validationErrors[0] ?? "Registration failed.");
       } else {
         if (data.confirmationRequired) {
-          setNotice("Account created. Check your email to confirm it, then sign in.");
+          setNotice("Check your inbox for a confirmation link. If you already have an account, sign in.");
           return;
         }
         router.push("/dashboard");

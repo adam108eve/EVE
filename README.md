@@ -7,7 +7,7 @@ ADAM's hackathon platform, built with Next.js and Supabase. Supabase provides Po
 1. Create a Supabase project and copy its Project URL, anon/publishable key, and service-role/secret key.
 2. Copy `.env.example` to `.env` and add those values. Add a unique admin password of at least 12 characters. Keep the service-role key server-side; never prefix it with `NEXT_PUBLIC_` or commit `.env`.
 3. In the Supabase SQL Editor, review and run `supabase/migrations/20261214000100_supabase_app_schema.sql`. This creates the app tables, enables RLS, restricts table access to `service_role`, and creates the transactional database functions used for rate limits, registrations, payments, and rankings. If your project already has app tables, back up the project and inspect their schema before running the migration; `CREATE TABLE IF NOT EXISTS` does not reconcile mismatched existing columns.
-4. Run `supabase/secure.sql` in the SQL Editor to configure the private `submissions` bucket and reinforce the app table protections.
+4. Apply `supabase/migrations/20261222000100_event_windows_and_submission_history.sql` once for deadline enforcement, fee checks and submission history. Then run `supabase/secure.sql` in the SQL Editor to configure the private `submissions` bucket and reinforce the app table protections.
 5. Install dependencies and create the Supabase Auth admin account plus sample records:
 
    ```bash
@@ -44,3 +44,11 @@ New ZIP uploads go to private Supabase Storage. Existing rows that point to loca
 ## Deployment
 
 Set the Supabase and (if used) Razorpay values in the Node.js host's server environment. Review and apply SQL migrations through a controlled process with a verified backup. Do not expose service-role keys, Razorpay secrets, or admin credentials to client code.
+
+## Temporary signup testing
+
+Set the server variable TEST_SIGNUPS=true only during testing. The app creates new participant identities through Supabase Admin with email confirmation skipped, marks them in app_metadata.test_signup, and signs in with their password. No email is sent. Anyone can claim an unused email. Use disposable addresses and test payment credentials. Previously created accounts and pending confirmations remain unchanged. There is no lifetime signup limit. A burst limit of 30 attempts per IP per minute and provider quotas still apply.
+
+Before launch, remove TEST_SIGNUPS and redeploy. Confirm email verification is enabled in Supabase Auth. The app then denies login and app sessions for marked test identities. Review and remove test data or independently verify ownership before migrating accounts. Switching off testing does not release their email addresses or delete their Supabase identities.
+
+Large ZIPs use a signed upload to the private submissions bucket. The server checks ownership, timing and ZIP contents before writing a separate final object. Interrupted uploads can leave temporary files. Periodically review and remove abandoned files older than a day under _staging/ using the Storage dashboard.

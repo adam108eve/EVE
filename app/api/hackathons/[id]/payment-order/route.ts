@@ -1,3 +1,4 @@
+import { registrationClosed } from "@/lib/hackathonTiming";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -22,13 +23,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id: hackathonId } = await params;
     const [hackathon, registration] = await Promise.all([
-      dbOne<{ id: string; title: string; status: string; registrationFeePaise: number; maxRealParticipants: number }>("hackathons", { id: hackathonId }),
+      dbOne<{ id: string; title: string; status: string; endAt: string; registrationFeePaise: number; maxRealParticipants: number }>("hackathons", { id: hackathonId }),
       dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId }),
     ]);
     if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
-    if (hackathon.status === "ENDED") return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
+    if (registrationClosed(hackathon)) return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
     if (registration) return NextResponse.json({ error: "Already registered." }, { status: 409 });
-    if (hackathon.registrationFeePaise < 100) return NextResponse.json({ error: "This hackathon has free registration." }, { status: 400 });
+    if (hackathon.registrationFeePaise < 100) return NextResponse.json({ error: hackathon.registrationFeePaise === 0 ? "This hackathon has free registration." : "Registration fee must be at least 1 rupee. Contact the organizer." }, { status: 400 });
+
+    const count = await dbCount("registrations", { hackathonId });
+    if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registrations are full." }, { status: 409 });
 
     const config = getRazorpayConfig();
     const existingAttempts = await dbSelect<{ orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
@@ -38,9 +42,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (existingAttempt?.amountPaise === hackathon.registrationFeePaise) {
       return NextResponse.json({ keyId: config.keyId, orderId: existingAttempt.orderId, amountPaise: existingAttempt.amountPaise, currency: "INR", hackathonTitle: hackathon.title });
     }
-
-    const count = await dbCount("registrations", { hackathonId });
-    if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registrations are full." }, { status: 409 });
 
     const receipt = `eve_${randomUUID().replaceAll("-", "")}`;
     const order = await razorpayRequest<{ id: string }>("/orders", {

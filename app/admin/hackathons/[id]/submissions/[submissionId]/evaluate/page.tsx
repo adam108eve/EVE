@@ -58,6 +58,8 @@ export default async function EvaluatePage({ params }: Props) {
         <EvaluateForm
           hackathonId={hackathonId}
           submissionId={submission.id}
+          key={submission.submittedAt}
+          submittedAt={submission.submittedAt}
           initialScore={submission.score ?? undefined}
           initialFeedback={submission.adminFeedback ?? ""}
         />

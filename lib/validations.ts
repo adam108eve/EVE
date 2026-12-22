@@ -9,7 +9,7 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(1),
+  password: z.string().min(1).max(1024),
 });
 
 export const hackathonSchema = z.object({
@@ -21,16 +21,20 @@ export const hackathonSchema = z.object({
   status: z.enum(["UPCOMING", "LIVE", "ENDED"]),
   totalSlots: z.number().int().min(1).max(10000).default(100),
   maxRealParticipants: z.number().int().min(1).max(100).default(5),
-  registrationFeePaise: z.number().int().min(0).max(100_000_000).default(0),
+  registrationFeePaise: z.number().int().min(0).max(100_000_000)
+    .refine((fee) => fee === 0 || fee >= 100, "Enter 0 for free registration or at least 1 rupee.").default(0),
+}).refine((event) => Date.parse(event.endAt) > Date.parse(event.startAt), {
+  path: ["endAt"], message: "End time must be after start time.",
 });
 
 export const submissionSchema = z.object({
   title: z.string().min(3).max(200),
-  description: z.string().min(10),
-  repoUrl: z.string().url().optional().or(z.literal("")),
+  description: z.string().min(10).max(20000),
+  repoUrl: z.string().max(2048).url().regex(/^https?:\/\//i, "Use an HTTP or HTTPS repository URL.").optional().or(z.literal("")),
 });
 
 export const evaluationSchema = z.object({
+  submittedAt: z.iso.datetime({ offset: true }),
   score: z.number().min(0).max(100),
   adminFeedback: z.string().max(2000).optional(),
 });

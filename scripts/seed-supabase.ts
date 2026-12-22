@@ -45,6 +45,15 @@ async function main() {
     if (authUser || result.users.length < 1000) break;
   }
   if (!authUser && lastPageSize === 1000) throw new Error("Could not safely locate the configured admin Auth account; use a fresh project or review the Auth user list.");
+  const existingProfiles = await call<Array<{ id: string; authUserId: string | null; role: string }>>(
+    "/rest/v1/users?select=id,authUserId,role&email=eq." + encodeURIComponent(email) + "&limit=1"
+  );
+  const current = existingProfiles[0];
+  if (authUser || current) {
+    if (!authUser || current?.role !== "ADMIN" || current.authUserId !== authUser.id) {
+      throw new Error("Refusing to promote or relink an existing account by email. Review it manually.");
+    }
+  }
   if (!authUser) {
     authUser = await call<AuthUser>("/auth/v1/admin/users", {
       method: "POST",
@@ -52,7 +61,6 @@ async function main() {
     });
   }
 
-  const existingProfiles = await call<Array<{ id: string; authUserId: string | null }>>(`/rest/v1/users?select=id,authUserId&email=eq.${encodeURIComponent(email)}&limit=1`);
   const profile = {
     authUserId: authUser.id,
     name: process.env.ADMIN_NAME ?? "Platform Admin",
@@ -60,12 +68,7 @@ async function main() {
     passwordHash: null,
     role: "ADMIN",
   };
-  if (existingProfiles[0]) {
-    if (existingProfiles[0].authUserId && existingProfiles[0].authUserId !== authUser.id) {
-      throw new Error("The configured admin profile is linked to a different Auth user; refusing to change the account link.");
-    }
-    await call(`/rest/v1/users?id=eq.${encodeURIComponent(existingProfiles[0].id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(profile) });
-  } else {
+  if (!current) {
     await call("/rest/v1/users", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(profile) });
   }
 

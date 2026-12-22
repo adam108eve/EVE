@@ -1,3 +1,4 @@
+import { registrationClosed } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne, dbRpc } from "@/lib/supabase-db";
@@ -11,6 +12,10 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   try {
     const { id: hackathonId } = await params;
+
+    const event = await dbOne<{ status: string; endAt: string }>("hackathons", { id: hackathonId }, "status,endAt");
+    if (!event) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
+    if (registrationClosed(event)) return NextResponse.json({ error: "Registrations are closed." }, { status: 400 });
 
     const result = await dbRpc<{ ok: boolean; error?: string; registration?: unknown }>("register_for_hackathon", {
       p_user_id: session.sub, p_hackathon_id: hackathonId,
