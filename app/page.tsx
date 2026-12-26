@@ -1,10 +1,10 @@
-import { loadPlatform } from "@/lib/platformStore";
+import { publicPlatform } from "@/lib/platformStore";
 import { getSession } from "@/lib/auth";
 import Navbar from "@/components/Navbar";
 import Link from "next/link";
 
 export default async function HomePage() {
-  const [session, { site }] = await Promise.all([getSession(), loadPlatform()]);
+  const [session, { site }] = await Promise.all([getSession(), publicPlatform()]);
 
   return (
     <div className="min-h-screen flex flex-col">

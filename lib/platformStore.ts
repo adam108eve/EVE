@@ -11,3 +11,9 @@ export const loadPlatform = cache(async () => {
   if (!row) return { site: defaults, revision: null };
   return { site: platformSchema.parse(JSON.parse(row.body)), revision: row.title };
 });
+
+// Only public presentation can use fallback content. Keep admin and award reads strict.
+export const publicPlatform = cache(async () => loadPlatform().catch(() => {
+  console.warn("Platform content unavailable, showing default branding");
+  return { site: defaults, revision: null };
+}));

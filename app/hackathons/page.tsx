@@ -8,8 +8,12 @@ import Navbar from "@/components/Navbar";
 import Link from "next/link";
 
 export default async function HackathonsPage() {
-  const [session, { site }] = await Promise.all([getSession(), loadPlatform()]);
-  const rows = await dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "startAt.asc" });
+  const [session, { site }, rows] = await Promise.all([
+    getSession(), loadPlatform(),
+    dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", {
+      select: "*,registrations(count)", order: "startAt.asc",
+    }),
+  ]);
   const hackathons = rows.map(({ registrations, ...row }) => ({
     ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
   }));

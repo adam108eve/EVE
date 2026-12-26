@@ -190,7 +190,7 @@ export default async function DashboardPage() {
       <div className="min-w-0 flex-1">
         <header className="flex h-[60px] items-center justify-between border-b border-gray-800/90 px-5 sm:px-8">
           <div className="flex items-center gap-3 text-sm text-gray-400"><Icon name="home" className="h-4 w-4" /><span className="text-gray-600">/</span><span className="text-gray-100">Home</span></div>
-          <div className="ml-auto mr-3"><Notifications /></div>
+          <div className="ml-auto mr-3"><Notifications events={registrations.map(r => r.hackathon)} /></div>
           <Link href="/hackathons" className="inline-flex items-center gap-2 text-sm text-amber-400 transition-colors hover:text-amber-300">Explore challenges <Icon name="arrow" className="h-4 w-4" /></Link>
         </header>
 
