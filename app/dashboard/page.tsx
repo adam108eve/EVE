@@ -1,3 +1,7 @@
+import Notifications from "@/components/Notifications";
+import { loadPlatform } from "@/lib/platformStore";
+import { participantAward } from "@/lib/awards";
+import { rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
@@ -69,6 +73,10 @@ export default async function DashboardPage() {
   const registrations = (profile.registrations ?? []).map((registration) => ({
     ...registration, hackathon: { ...registration.hackathon, status: eventStatus(registration.hackathon) },
   }));
+  const { site } = await loadPlatform();
+  const awards = await Promise.all(registrations.filter(r => r.hackathon.resultsPublished).map(async r => ({
+    id: r.id, event: r.hackathon, award: await participantAward(site, r.hackathon, r.id),
+  })));
   const activeRegistration = registrations.find(({ hackathon }) => hackathon.status === "LIVE");
   const submissions = registrations.flatMap((registration) => registration.submission ? [{ registration, submission: registration.submission }] : []);
   const reviewedCount = submissions.filter(({ submission }) => submission.score !== null).length;
@@ -139,9 +147,9 @@ export default async function DashboardPage() {
     <div className="min-h-screen bg-gray-950 text-gray-100 lg:flex">
       <aside className="flex shrink-0 flex-col border-b border-gray-800 bg-gray-900 lg:sticky lg:top-0 lg:h-screen lg:w-[248px] lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between px-5 py-4 lg:px-6">
-          <Link href="/dashboard" className="flex items-center gap-3" aria-label="ADAM home">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500 font-bold text-stone-950">A</span>
-            <span className="text-base font-semibold tracking-tight text-white">ADAM <span className="text-gray-400">/</span> Arena</span>
+          <Link href="/dashboard" className="flex items-center gap-3" aria-label={site.name + " home"}>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500 font-bold text-stone-950">{site.name.charAt(0).toUpperCase()}</span>
+            <span className="text-base font-semibold tracking-tight text-white">{site.name} <span className="text-gray-400">/</span> Arena</span>
           </Link>
           <span className="hidden text-xs text-gray-500 lg:block">BETA</span>
         </div>
@@ -182,6 +190,7 @@ export default async function DashboardPage() {
       <div className="min-w-0 flex-1">
         <header className="flex h-[60px] items-center justify-between border-b border-gray-800/90 px-5 sm:px-8">
           <div className="flex items-center gap-3 text-sm text-gray-400"><Icon name="home" className="h-4 w-4" /><span className="text-gray-600">/</span><span className="text-gray-100">Home</span></div>
+          <div className="ml-auto mr-3"><Notifications /></div>
           <Link href="/hackathons" className="inline-flex items-center gap-2 text-sm text-amber-400 transition-colors hover:text-amber-300">Explore challenges <Icon name="arrow" className="h-4 w-4" /></Link>
         </header>
 
@@ -194,6 +203,17 @@ export default async function DashboardPage() {
             <p className="flex items-center gap-2 text-xs text-gray-500"><Icon name="calendar" className="h-4 w-4" /> Your builder dashboard</p>
           </div>
 
+          {awards.length > 0 && <section className="mb-5 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-5">
+            <h2 className="font-semibold text-amber-300">Achievements &amp; rewards</h2>
+            {awards.map(({ id, event, award }) => <div key={id} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-amber-400/15 pt-3 text-sm">
+              <div><Link className="text-white hover:text-amber-300" href={"/hackathons/" + event.id + "/leaderboard"}>{event.title} →</Link>
+                {award && <p className="mt-1 text-gray-300">Rank #{award.rank}
+                  {award.earned && " · " + site.badge + " · Outscored " + award.percent + "% of peers"}
+                  {award.amount > 0 && " · Prize " + rupees(award.amount)}{award.reward && " · " + award.reward}</p>}
+              </div>
+              {award?.earned && site.certificates && <Link className="rounded-lg bg-amber-400 px-4 py-2 text-black" href={"/dashboard/certificates/" + id}>View certificate</Link>}
+            </div>)}
+          </section>}
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5">
               <section aria-label="Your profile and progress" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">

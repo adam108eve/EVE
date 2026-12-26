@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert, dbSelect } from "@/lib/supabase-db";
+import { siteId } from "@/lib/platformStore";
 import { announcementSchema } from "@/lib/validations";
 
 // GET /api/announcements — list announcements (optionally filtered by hackathonId)
@@ -9,7 +10,7 @@ export async function GET(req: NextRequest) {
   const hackathonId = searchParams.get("hackathonId");
 
   const announcements = await dbSelect("announcements", {
-    select: "*,hackathon:hackathons(title)", ...(hackathonId ? { hackathonId: `eq.${hackathonId}` } : {}), order: "createdAt.desc",
+    id: "neq." + siteId, select: "*,hackathon:hackathons(title)", ...(hackathonId ? { hackathonId: `eq.${hackathonId}` } : {}), order: "createdAt.desc",
   });
   return NextResponse.json(announcements);
 }

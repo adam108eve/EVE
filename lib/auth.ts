@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { canUseIdentity, getSupabaseUser, type SupabaseAuthSession } from "@/lib/supabase-auth";
@@ -10,12 +11,12 @@ export interface JWTPayload {
   name: string;
 }
 
-export async function getSession(): Promise<JWTPayload | null> {
+export const getSession = cache(async function getSession(): Promise<JWTPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("session")?.value;
   if (!token) return null;
   return resolveSession(token);
-}
+});
 
 export async function getSessionFromRequest(req: NextRequest): Promise<JWTPayload | null> {
   const token = req.cookies.get("session")?.value;

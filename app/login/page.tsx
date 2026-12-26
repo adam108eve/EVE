@@ -1,5 +1,7 @@
 "use client";
 
+import { useBrand } from "@/components/LivePlatform";
+
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -7,6 +9,7 @@ import { safeRedirectPath } from "@/lib/safeRedirect";
 
 function LoginForm() {
   const router = useRouter();
+  const brand = useBrand();
   const searchParams = useSearchParams();
   const redirect = safeRedirectPath(searchParams.get("redirect"));
 
@@ -44,7 +47,7 @@ function LoginForm() {
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2 mb-6">
             <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center">
-              <span className="text-stone-950 font-bold">A</span>
+              <span className="text-stone-950 font-bold">{brand.charAt(0).toUpperCase()}</span>
             </div>
           </Link>
           <h1 className="text-3xl font-bold text-white">Welcome back</h1>

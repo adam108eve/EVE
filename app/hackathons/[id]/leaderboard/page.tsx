@@ -1,3 +1,5 @@
+import { loadPlatform } from "@/lib/platformStore";
+import { prizeFor, rupees } from "@/lib/platform";
 import { dbOne, dbSelect } from "@/lib/supabase-db";
 import type { LeaderboardRow } from "@/lib/db-types";
 import { getSession } from "@/lib/auth";
@@ -29,6 +31,7 @@ export default async function LeaderboardPage({ params }: Props) {
     );
   }
 
+  const prize = prizeFor((await loadPlatform()).site, id);
   const entries = await dbSelect<LeaderboardRow>("leaderboard_entries", { hackathonId: `eq.${id}`, order: "rank.asc" });
 
   // Find own registrationId
@@ -82,6 +85,12 @@ export default async function LeaderboardPage({ params }: Props) {
                     </span>
                     <span className={`col-span-7 font-medium ${isOwn ? "text-amber-300" : "text-white"}`}>
                       {entry.displayName}
+                      {entry.isPlaceholder || !entry.registrationId
+                        ? <span className="ml-2 text-xs text-gray-400">Simulated</span>
+                        : <span className="ml-2 text-xs text-amber-400">
+                            {prize.amounts[entry.rank - 1] ? rupees(prize.amounts[entry.rank - 1]) : ""}
+                            {entry.rank === 1 && prize.reward ? " " + prize.reward : ""}
+                          </span>}
                       {isOwn && <span className="ml-2 text-xs text-amber-400 font-normal">(You)</span>}
                     </span>
                     <span className={`col-span-3 text-right font-semibold ${isOwn ? "text-amber-300" : "text-gray-300"}`}>

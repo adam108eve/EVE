@@ -105,7 +105,7 @@ export default function RegisterButton({
   }
 
   return (
-    <div className="text-right">
+    <div className="text-right" data-checkout-busy={loading ? "true" : undefined}>
       {registrationFeePaise > 0 && paymentMode === "test" && (
         <p className="mb-2 text-xs text-amber-300">Test checkout · No real money will be charged</p>
       )}

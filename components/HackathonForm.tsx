@@ -29,7 +29,7 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
     rules: initialData?.rules ?? "",
     startAt: initialData?.startAt ? indiaTime(initialData.startAt) : "",
     endAt: initialData?.endAt ? indiaTime(initialData.endAt) : "",
-    status: initialData?.status ?? "UPCOMING",
+    status: initialData?.status === "ENDED" ? "ENDED" : "LIVE",
     totalSlots: initialData?.totalSlots ?? 100,
     maxRealParticipants: initialData?.maxRealParticipants ?? 5,
     registrationFeeRupees: initialData ? String(initialData.registrationFeePaise / 100) : "0",
@@ -119,9 +119,8 @@ export default function HackathonForm({ initialData, isEdit }: HackathonFormProp
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1.5">Status</label>
               <select value={form.status} onChange={e => setForm({...form, status: e.target.value})} className={inputClass}>
-                <option value="UPCOMING">UPCOMING</option>
-                <option value="LIVE">LIVE</option>
-                <option value="ENDED">ENDED</option>
+                <option value="LIVE">Automatic · follows dates</option>
+                <option value="ENDED">Close immediately</option>
               </select>
             </div>
             <div>

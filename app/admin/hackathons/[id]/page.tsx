@@ -1,3 +1,7 @@
+import { rankedParticipants } from "@/lib/awards";
+import { loadPlatform } from "@/lib/platformStore";
+import { awardFor, rupees } from "@/lib/platform";
+import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow, RegistrationRow, SubmissionRow } from "@/lib/db-types";
@@ -20,6 +24,8 @@ export default async function AdminHackathonPage({ params }: Props) {
   const hackathon = row ? { ...row, _count: { registrations: row.registrations.length } } : null;
 
   if (!hackathon) notFound();
+  const [{ site }, entries] = await Promise.all([loadPlatform(), hackathon.resultsPublished ? rankedParticipants(id) : []]);
+
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -33,13 +39,14 @@ export default async function AdminHackathonPage({ params }: Props) {
               <h1 className="text-2xl font-bold text-white">{hackathon.title}</h1>
               <p className="text-gray-400 text-sm mt-1">
                 {hackathon._count.registrations}/{hackathon.maxRealParticipants} participants ·{" "}
-                {hackathon.status} ·{" "}
+                {eventStatus(hackathon)} ·{" "}
                 {hackathon.resultsPublished ? "Results Published" : "Results Hidden"}
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <Link href={`/admin/hackathons/${id}/edit`} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm px-4 py-2 rounded-lg transition-colors">Edit</Link>
               <Link href={`/admin/hackathons/${id}/rankings`} className="bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm px-4 py-2 rounded-lg transition-colors">Rank Assignment</Link>
+              <Link href={"/admin/settings?event=" + encodeURIComponent(id)} className="rounded-lg bg-gray-800 px-4 py-2 text-sm text-amber-400">Prizes</Link>
               <AdminHackathonActions
                 hackathonId={id}
                 resultsPublished={hackathon.resultsPublished}
@@ -58,12 +65,20 @@ export default async function AdminHackathonPage({ params }: Props) {
             <div className="px-6 py-12 text-center text-gray-500">No participants yet.</div>
           ) : (
             <div className="divide-y divide-gray-800">
-              {hackathon.registrations.map((reg) => (
+              {hackathon.registrations.map((reg) => {
+                const award = awardFor(site, hackathon, reg.id, entries);
+                return (
                 <div key={reg.id} className="px-6 py-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
                       <p className="text-white font-medium">{reg.user.name}</p>
                       <p className="text-gray-500 text-sm">{reg.user.email} · {reg.user.college ?? "No college"}</p>
+                      {award && <p className="mt-1 text-sm text-amber-400">
+                        Rank #{award.rank}
+                        {award.earned && " · " + site.badge}
+                        {award.amount ? " · " + rupees(award.amount) : ""}
+                        {award.reward && " · " + award.reward}
+                      </p>}
                     </div>
 
                     {reg.submission ? (
@@ -108,7 +123,8 @@ export default async function AdminHackathonPage({ params }: Props) {
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

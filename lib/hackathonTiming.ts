@@ -6,7 +6,7 @@ export function registrationClosed(event: Pick<Schedule, "status" | "endAt">, no
 
 export function eventStatus(event: Schedule, now = Date.now()): "LIVE" | "UPCOMING" | "ENDED" {
   if (registrationClosed(event, now)) return "ENDED";
-  if (event.status === "LIVE" && Date.parse(event.startAt) <= now) return "LIVE";
+  if ((event.status === "LIVE" || event.status === "UPCOMING") && Date.parse(event.startAt) <= now) return "LIVE";
   return "UPCOMING";
 }
 

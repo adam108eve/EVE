@@ -1,3 +1,5 @@
+import { loadPlatform } from "@/lib/platformStore";
+import { prizeFor, rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbCount, dbOne, dbSelect } from "@/lib/supabase-db";
@@ -12,7 +14,9 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function HackathonDetailPage({ params }: Props) {
   const { id } = await params;
-  const session = await getSession();
+  const [session, { site }] = await Promise.all([getSession(), loadPlatform()]);
+  const prize = prizeFor(site, id);
+  const pool = prize.amounts.reduce((a,b) => a+b,0);
 
   const [hackathonBase, announcementRows, registrationCount] = await Promise.all([
     dbOne<HackathonRow>("hackathons", { id }),
@@ -64,6 +68,12 @@ export default async function HackathonDetailPage({ params }: Props) {
               <p className="text-gray-400 text-sm mt-1">
                 Registration: {hackathon.registrationFeePaise > 0 ? `₹${(hackathon.registrationFeePaise / 100).toFixed(2)}` : "Free"}
               </p>
+              {(pool > 0 || prize.reward) && <section className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4">
+                <h2 className="text-lg text-amber-300">{pool ? rupees(pool) + " prize pool" : "Winner reward"}</h2>
+                <div className="mt-2 flex flex-wrap gap-4 text-sm">{prize.amounts.map((amount,i) => amount > 0 &&
+                  <span key={i}>#{i+1} · {rupees(amount)}</span>)}</div>
+                {prize.reward && <p className="mt-2 text-sm">Winner · {prize.reward}</p>}
+              </section>}
             </div>
 
             <div className="flex flex-col items-end gap-2">

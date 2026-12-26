@@ -1,3 +1,5 @@
+import { siteId } from "@/lib/platformStore";
+import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbCount, dbSelect } from "@/lib/supabase-db";
 import type { AnnouncementRow, HackathonRow } from "@/lib/db-types";
@@ -11,9 +13,9 @@ export default async function AdminDashboard() {
 
   const [hackathons, announcements, userCount] = await Promise.all([
     dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "createdAt.desc" }).then((rows) => rows.map(({ registrations, ...row }) => ({
-      ...row, _count: { registrations: registrations?.[0]?.count ?? 0 },
+      ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
     }))),
-    dbSelect<AnnouncementRow>("announcements", { order: "createdAt.desc", limit: "5" }),
+    dbSelect<AnnouncementRow>("announcements", { id: "neq." + siteId, order: "createdAt.desc", limit: "5" }),
     dbCount("users", { role: "USER" }),
   ]);
 
@@ -35,6 +37,11 @@ export default async function AdminDashboard() {
           </Link>
         </div>
 
+        <Link href="/admin/settings" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-5 hover:border-amber-400">
+          <div><h2 className="text-lg text-amber-300">Platform settings</h2>
+            <p className="text-sm text-gray-400">Homepage, prizes, achievements, certificates and live updates</p></div>
+          <span className="text-amber-300">Manage →</span>
+        </Link>
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           {[

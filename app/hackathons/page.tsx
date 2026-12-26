@@ -1,3 +1,5 @@
+import { loadPlatform } from "@/lib/platformStore";
+import { prizeFor, rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
@@ -6,7 +8,7 @@ import Navbar from "@/components/Navbar";
 import Link from "next/link";
 
 export default async function HackathonsPage() {
-  const session = await getSession();
+  const [session, { site }] = await Promise.all([getSession(), loadPlatform()]);
   const rows = await dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "startAt.asc" });
   const hackathons = rows.map(({ registrations, ...row }) => ({
     ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
@@ -54,6 +56,8 @@ export default async function HackathonsPage() {
                   <h2 className="text-white font-semibold text-lg mb-2 group-hover:text-amber-300 transition-colors">
                     {h.title}
                   </h2>
+                  {prizeFor(site, h.id).amounts.some(Boolean) && <p className="mb-2 text-sm text-amber-300">
+                    {rupees(prizeFor(site, h.id).amounts.reduce((a,b) => a+b,0))} prize pool</p>}
                   <p className="text-gray-400 text-sm line-clamp-2 mb-4">{h.description}</p>
 
                   <div className="text-xs text-gray-500 border-t border-gray-800 pt-4">

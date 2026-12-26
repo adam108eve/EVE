@@ -1,11 +1,14 @@
 "use client";
 
+import { useBrand } from "@/components/LivePlatform";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const brand = useBrand();
   const [form, setForm] = useState({ name: "", email: "", password: "", college: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -49,11 +52,11 @@ export default function RegisterPage() {
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2 mb-6">
             <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center">
-              <span className="text-stone-950 font-bold">A</span>
+              <span className="text-stone-950 font-bold">{brand.charAt(0).toUpperCase()}</span>
             </div>
           </Link>
           <h1 className="text-3xl font-bold text-white">Create your account</h1>
-          <p className="text-gray-400 mt-2">Join the ADAM Hackathon Platform</p>
+          <p className="text-gray-400 mt-2">Join the {brand}</p>
         </div>
 
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8">

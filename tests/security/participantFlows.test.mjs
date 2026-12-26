@@ -23,6 +23,9 @@ const { POST: order } = await import("../../app/api/hackathons/[id]/payment-orde
 const { stagedKey } = await import("../../lib/storage.ts");
 const { POST: verify } = await import("../../app/api/hackathons/[id]/verify-payment/route.ts");
 const { POST: webhook } = await import("../../app/api/webhooks/razorpay/route.ts");
+const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.ts");
+const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
+const { certificateFor } = await import("../../lib/awards.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -34,7 +37,7 @@ const request = () => new Request("https://app.invalid/", { method: "POST", body
 const params = { params: Promise.resolve({ id: "event" }) };
 const authenticated = () => Object.assign(request(), { cookies: { get: () => ({ value: "access" }) } });
 
-function mockProvider(t, responses) {
+function mockProvider(t, responses, identity = user) {
   Object.assign(process.env, {
     SUPABASE_URL: "https://mock.invalid", SUPABASE_ANON_KEY: "anon-placeholder",
     SUPABASE_SERVICE_ROLE_KEY: "x".repeat(40), ADMIN_EMAIL: "admin@example.test", TEST_SIGNUPS: "true",
@@ -42,9 +45,9 @@ function mockProvider(t, responses) {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const path = new URL(url).pathname;
-    calls.push({ path, body: init.body && JSON.parse(init.body), method: init.method });
+    calls.push({ path, query: new URL(url).searchParams, body: init.body && JSON.parse(init.body), method: init.method });
     if (path === "/rest/v1/rpc/consume_rate_limit") return Response.json(1);
-    if (path === "/auth/v1/user") return Response.json(user);
+    if (path === "/auth/v1/user") return Response.json(identity);
     const next = responses.shift();
     assert.ok(next, "unexpected request to " + path);
     assert.equal(path, next[0]);
@@ -227,4 +230,53 @@ test("signed capture webhook recovers a closed browser and ignores duplicate del
   assert.equal((await deliver(process.env.RAZORPAY_WEBHOOK_SECRET)).status, 200);
   assert.equal((await (await deliver(process.env.RAZORPAY_WEBHOOK_SECRET)).json()).duplicate, true);
   assert.equal(calls.filter((call) => call.path.endsWith("complete_paid_registration")).length, 1);
+});
+
+const siteRequest = (revision = null) => Object.assign(authenticated(), { json: async () => ({ site: defaults, revision }) });
+const adminRow = ["/rest/v1/users", [{ ...profile, role: "ADMIN" }]];
+
+test("platform settings reject ordinary accounts and test identities with elevated profiles", async t => {
+  mockProvider(t, [["/rest/v1/users", [profile]], adminRow]);
+  assert.equal((await savePlatform(siteRequest())).status, 403);
+  assert.equal((await savePlatform(siteRequest())).status, 403);
+});
+
+test("admin can initialize settings but stale edits cannot overwrite another revision", async t => {
+  const calls = mockProvider(t, [adminRow, ["/rest/v1/announcements", [{}]], adminRow, ["/rest/v1/announcements", []]], { id: user.id, email });
+  const res = await savePlatform(siteRequest());
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(calls.at(-1).body.body), defaults);
+  assert.equal((await savePlatform(siteRequest(randomUUID()))).status, 409);
+});
+
+test("settings enforce bounded refresh, nonnegative prizes and strict fields", () => {
+  for (const edit of [{refresh: 0}, {role: "ADMIN"}, {prizes: [{eventId:"event", amounts:[-1,0,0], reward:""}]}]) {
+    assert.equal(platformSchema.safeParse({...defaults,...edit}).success, false);
+  }
+});
+
+test("only published real entries earn awards and ties do not count as beaten", () => {
+  const site = {...defaults, prizes: [{eventId:"event", amounts:[500,100,0], reward:"Medal"}]};
+  const event = {id:"event", resultsPublished:true};
+  const entries = [10,10,5,1].map((score,i) => ({registrationId:String(i), rank:i+1, score, isPlaceholder:i===3}));
+  assert.equal(awardFor(site, {...event,resultsPublished:false}, "0", entries), null);
+  assert.equal(awardFor(site,event,"3",entries), null);
+  assert.deepEqual(awardFor(site,event,"0",entries), {rank:1,percent:50,earned:true,amount:500,reward:"Medal"});
+  assert.equal(awardFor(site,event,"2",entries).earned, false);
+});
+
+test("scheduled events open automatically and respect early closure", () => {
+  const event = {status:"UPCOMING", startAt:"2026-01-01T00:00:00Z", endAt:"2026-01-02T00:00:00Z"};
+  assert.equal(eventStatus(event,Date.parse(event.startAt)), "LIVE");
+  assert.equal(eventStatus({...event,status:"ENDED"},Date.parse(event.startAt)), "ENDED");
+});
+
+test("certificate requires ownership, enabled issuance and published results", async t => {
+  const calls = mockProvider(t, [["/rest/v1/registrations", []],
+    ["/rest/v1/registrations", [{event:{id:"event",resultsPublished:false}}]]]);
+  assert.equal(await certificateFor({...defaults,certificates:false},profile.id,"own"),null);
+  assert.equal(await certificateFor(defaults,profile.id,"someone-else"),null);
+  assert.equal(calls[0].query.get("userId"),"eq." + profile.id);
+  assert.equal(calls[0].query.get("id"),"eq.someone-else");
+  assert.equal(await certificateFor(defaults,profile.id,"own"),null);
 });
