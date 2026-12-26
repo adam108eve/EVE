@@ -61,3 +61,18 @@ button, input, textarea, select { font: inherit; }
     transition-duration: 0.01ms !important;
   }
 }
+
+.arena {
+  scrollbar-color: #46433e var(--background);
+  caret-color: var(--accent);
+}
+.arena :where(main h1) { text-wrap: balance; }
+.arena :where(h1, h2, h3, p) { overflow-wrap: anywhere; }
+.arena :where(section[id]) { scroll-margin-top: 1rem; }
+@media print {
+  .arena > aside, .arena > div > header { display: none !important; }
+}
+
+.arena progress::-webkit-progress-bar { background: var(--line); }
+.arena progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
+.arena progress::-moz-progress-bar { background: var(--accent); }

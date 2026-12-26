@@ -4,7 +4,6 @@ import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbCount, dbOne, dbSelect } from "@/lib/supabase-db";
 import type { AnnouncementRow, HackathonRow, RegistrationRow } from "@/lib/db-types";
-import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import RegisterButton from "./RegisterButton";
@@ -33,13 +32,11 @@ export default async function HackathonDetailPage({ params }: Props) {
   }
 
   const isFull = hackathon._count.registrations >= hackathon.maxRealParticipants;
-  const user = session ? { name: session.name, email: session.email, role: session.role } : null;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={user} />
+    <div className="flex flex-col">
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         {/* Header */}
         <div className="mb-2">
           <Link href="/hackathons" className="text-gray-500 hover:text-gray-300 text-sm">← Back to Hackathons</Link>

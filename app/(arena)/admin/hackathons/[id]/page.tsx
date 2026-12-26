@@ -5,7 +5,6 @@ import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow, RegistrationRow, SubmissionRow } from "@/lib/db-types";
-import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import AdminHackathonActions from "./AdminHackathonActions";
@@ -28,10 +27,9 @@ export default async function AdminHackathonPage({ params }: Props) {
 
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={{ name: session.name, email: session.email, role: session.role }} />
+    <div className="flex flex-col">
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         <div className="mb-6">
           <Link href="/admin" className="text-gray-500 hover:text-gray-300 text-sm">← Admin Panel</Link>
           <div className="flex items-start justify-between mt-2 flex-wrap gap-4">

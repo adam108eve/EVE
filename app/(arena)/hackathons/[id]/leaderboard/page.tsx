@@ -3,7 +3,6 @@ import { prizeFor, rupees } from "@/lib/platform";
 import { dbOne, dbSelect } from "@/lib/supabase-db";
 import type { LeaderboardRow } from "@/lib/db-types";
 import { getSession } from "@/lib/auth";
-import Navbar from "@/components/Navbar";
 import { notFound } from "next/navigation";
 
 type Props = { params: Promise<{ id: string }> };
@@ -16,12 +15,10 @@ export default async function LeaderboardPage({ params }: Props) {
   ]);
   if (!hackathon) notFound();
 
-  const user = session ? { name: session.name, email: session.email, role: session.role } : null;
 
   if (!hackathon.resultsPublished) {
     return (
-      <div className="min-h-screen flex flex-col">
-        <Navbar user={user} />
+      <div className="flex flex-col">
         <main className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <h1 className="text-2xl font-bold text-white">Results Not Published</h1>
@@ -41,10 +38,9 @@ export default async function LeaderboardPage({ params }: Props) {
   const ownRegistrationId = registration?.id ?? null;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={user} />
+    <div className="flex flex-col">
 
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold text-white">{hackathon.title}</h1>
           <p className="text-gray-400 mt-1">Final Leaderboard</p>

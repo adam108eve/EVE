@@ -3,7 +3,6 @@ import { dbOne } from "@/lib/supabase-db";
 import type { HackathonRow } from "@/lib/db-types";
 import { redirect, notFound } from "next/navigation";
 import HackathonForm from "@/components/HackathonForm";
-import Navbar from "@/components/Navbar";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -16,8 +15,7 @@ export default async function EditHackathonPage({ params }: Props) {
   if (!hackathon) notFound();
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={{ name: session.name, email: session.email, role: session.role }} />
+    <div className="flex flex-col">
       <HackathonForm
         isEdit
         initialData={{

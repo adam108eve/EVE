@@ -1,15 +1,13 @@
 import { publicPlatform } from "@/lib/platformStore";
 import { prizeFor, rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
-import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow } from "@/lib/db-types";
-import Navbar from "@/components/Navbar";
 import Link from "next/link";
 
 export default async function HackathonsPage() {
-  const [session, { site }, rows] = await Promise.all([
-    getSession(), publicPlatform(),
+  const [{ site }, rows] = await Promise.all([
+    publicPlatform(),
     dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", {
       select: "id,title,description,startAt,endAt,status,maxRealParticipants,registrations(count)", order: "startAt.asc",
     }),
@@ -18,18 +16,13 @@ export default async function HackathonsPage() {
     ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
   }));
 
-  const user = session
-    ? { name: session.name, email: session.email, role: session.role }
-    : null;
-
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={user} />
+    <div className="flex flex-col">
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+      <main className="flex-1 max-w-[1440px] mx-auto px-5 sm:px-8 py-7 sm:py-9 w-full">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white">Hackathons</h1>
-          <p className="text-gray-400 mt-1">Browse all hackathons and register for one.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Hackathons</h1>
+          <p className="text-gray-400 mt-1 text-sm">Browse all hackathons and register for one.</p>
         </div>
 
         {hackathons.length === 0 ? (

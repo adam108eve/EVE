@@ -1,7 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { dbOne, dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow, LeaderboardRow, RegistrationRow } from "@/lib/db-types";
-import Navbar from "@/components/Navbar";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import RankingClient from "./RankingClient";
@@ -23,10 +22,9 @@ export default async function RankingsPage({ params }: Props) {
   });
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar user={{ name: session.name, email: session.email, role: session.role }} />
+    <div className="flex flex-col">
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         <div className="mb-6">
           <Link href={`/admin/hackathons/${hackathonId}`} className="text-gray-500 hover:text-gray-300 text-sm">← Back to Hackathon</Link>
           <h1 className="text-2xl font-bold text-white mt-2">Rank Assignment</h1>

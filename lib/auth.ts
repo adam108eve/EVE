@@ -35,8 +35,11 @@ type DashboardProfile = Profile & {
   })[];
 };
 
+// Reuse the verified identity only within a single server render.
+const requestIdentity = cache(getSupabaseUser);
+
 async function verifiedProfile<T extends Profile>(token: string, lookup: (authId: string) => Promise<T | null>) {
-  const identity = await getSupabaseUser(token);
+  const identity = await requestIdentity(token);
   if (!identity?.id) return null;
   const profile = await lookup(identity.id);
   if (!profile || !canUseIdentity(identity, profile.role)) return null;
