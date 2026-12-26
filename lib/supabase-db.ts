@@ -42,15 +42,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function dbSelect<T>(table: string, query: Record<string, string> = {}) {
+export async function dbSelect<T>(table: string, query: Record<string, string> = {}, signal?: AbortSignal) {
   const params = new URLSearchParams({ select: "*", ...query });
-  return request<T[]>(`${encodeURIComponent(table)}?${params}`);
+  return request<T[]>(`${encodeURIComponent(table)}?${params}`, signal ? { signal } : {});
 }
 
-export async function dbOne<T>(table: string, filters: Record<string, Filter>, select = "*") {
+export async function dbOne<T>(table: string, filters: Record<string, Filter>, select = "*", signal?: AbortSignal) {
   const query: Record<string, string> = { select, limit: "1" };
   for (const [column, value] of Object.entries(filters)) query[column] = filterValue(value);
-  const rows = await dbSelect<T>(table, query);
+  const rows = await dbSelect<T>(table, query, signal);
   return rows[0] ?? null;
 }
 
