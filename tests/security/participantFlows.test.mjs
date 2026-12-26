@@ -193,6 +193,9 @@ test("checkout creates an INR order at the stored fee and never returns the secr
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.orderId, payment.order_id);
+  const insert = calls.find(c => c.method === "POST" && c.path === "/rest/v1/registration_payment_orders");
+  assert.ok(insert?.body.updatedAt, "Live payment orders require updatedAt without a database default");
+  assert.equal(new Date(insert.body.updatedAt).toISOString(), insert.body.updatedAt);
   assert.equal(calls.find((call) => call.path === "/v1/orders").body.amount, paidEvent.registrationFeePaise);
   assert.equal(data.currency, "INR");
   assert.equal(JSON.stringify(data).includes(process.env.RAZORPAY_KEY_SECRET), false);

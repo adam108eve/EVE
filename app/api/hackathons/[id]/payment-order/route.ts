@@ -51,6 +51,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await dbInsert("registration_payment_orders", {
       id: randomUUID(), userId: session.sub, hackathonId, orderId: order.id,
       amountPaise: hackathon.registrationFeePaise, currency: "INR", status: "CREATED",
+      // Older databases require this timestamp without a column default.
+      updatedAt: new Date().toISOString(),
     });
     return NextResponse.json({ keyId: config.keyId, orderId: order.id, amountPaise: hackathon.registrationFeePaise, currency: "INR", hackathonTitle: hackathon.title });
   } catch (error) {
