@@ -26,6 +26,7 @@ const { POST: webhook } = await import("../../app/api/webhooks/razorpay/route.ts
 const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.ts");
 const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
 const { certificateFor, dashboardAwards } = await import("../../lib/awards.ts");
+const { resolveDashboard } = await import("../../lib/auth.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -292,4 +293,19 @@ test("dashboard batches published events and keeps scores isolated by event", as
   assert.equal(calls.length,1);
   assert.equal(calls[0].query.get("hackathonId"),'in.("one","two")');
   assert.deepEqual(calculate(defaults).map(r=>r.award.percent),[0,0]);
+});
+
+test("dashboard uses the verified identity for a single scoped profile and role lookup", async t => {
+  const calls = mockProvider(t, [["/rest/v1/users", [profile]]]);
+  const result = await resolveDashboard("test");
+  assert.equal(result.session.sub, profile.id);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].query.get("authUserId"), "eq." + user.id);
+  assert.doesNotMatch(calls[1].query.get("select"), /passwordHash|zipPath|\*/);
+});
+
+test("dashboard rejects elevated test accounts and unknown roles", async t => {
+  mockProvider(t, [adminRow, ["/rest/v1/users", [{...profile,role:"OTHER"}]]]);
+  assert.equal(await resolveDashboard("test"),null);
+  assert.equal(await resolveDashboard("test"),null);
 });

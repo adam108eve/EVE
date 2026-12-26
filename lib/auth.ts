@@ -2,7 +2,8 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { canUseIdentity, getSupabaseUser, type SupabaseAuthSession } from "@/lib/supabase-auth";
-import { dbOne } from "@/lib/supabase-db";
+import type { HackathonRow, RegistrationRow, SubmissionRow } from "./db-types";
+import { dbOne, dbSelect } from "@/lib/supabase-db";
 
 export interface JWTPayload {
   sub: string; // local profile id
@@ -24,14 +25,54 @@ export async function getSessionFromRequest(req: NextRequest): Promise<JWTPayloa
   return resolveSession(token);
 }
 
+type Profile = { id: string; email: string; role: string; name: string };
+type DashboardProfile = Profile & {
+  college: string | null;
+  registrations: (Pick<RegistrationRow, "id" | "createdAt"> & {
+    hackathon: Pick<HackathonRow, "id" | "title" | "status" | "startAt" | "endAt" | "updatedAt" | "resultsPublished">;
+    submission: Pick<SubmissionRow, "id" | "title" | "score" | "submittedAt"> | null;
+    history?: { submittedAt: string }[];
+  })[];
+};
+
+async function verifiedProfile<T extends Profile>(token: string, lookup: (authId: string) => Promise<T | null>) {
+  const identity = await getSupabaseUser(token);
+  if (!identity?.id) return null;
+  const profile = await lookup(identity.id);
+  if (!profile || !canUseIdentity(identity, profile.role)) return null;
+  if (profile.role !== "USER" && profile.role !== "ADMIN") return null;
+  const session: JWTPayload = { sub: profile.id, email: profile.email, role: profile.role, name: profile.name };
+  return { session, profile };
+}
+
 async function resolveSession(accessToken: string): Promise<JWTPayload | null> {
-  const authUser = await getSupabaseUser(accessToken);
-  if (!authUser) return null;
-  const user = await dbOne<{ id: string; email: string; role: string; name: string }>("users", { authUserId: authUser.id }, "id,email,role,name");
-  if (!user || !canUseIdentity(authUser, user.role)) return null;
-  // Database roles are authoritative, so demotions take effect immediately.
-  if (user.role !== "USER" && user.role !== "ADMIN") return null;
-  return { sub: user.id, email: user.email, role: user.role, name: user.name };
+  const result = await verifiedProfile(accessToken, authUserId =>
+    dbOne<Profile>("users", { authUserId }, "id,email,role,name"));
+  return result?.session ?? null;
+}
+
+// Load only the verified identity's dashboard in the same query as its current role.
+export function resolveDashboard(token: string) {
+  return verifiedProfile(token, async authUserId => {
+    const load = (history: boolean) => dbSelect<DashboardProfile>("users", {
+      select: "id,role,name,email,college,registrations:registrations(id,createdAt," +
+        "hackathon:hackathons(id,title,status,startAt,endAt,updatedAt,resultsPublished)," +
+        "submission:submissions(id,title,score,submittedAt)" +
+        (history ? ",history:submission_history(submittedAt)" : "") + ")",
+      authUserId: "eq." + authUserId, "registrations.order": "createdAt.desc", limit: "1",
+    });
+    const [profile] = await load(true).catch((error: unknown) => {
+      if (error && typeof error === "object" && "code" in error &&
+          ["PGRST200", "PGRST205", "42P01"].includes(String(error.code))) return load(false);
+      throw error;
+    });
+    return profile ?? null;
+  });
+}
+
+export async function getDashboard() {
+  const token = (await cookies()).get("session")?.value;
+  return token ? resolveDashboard(token) : null;
 }
 
 export function setSessionCookies(response: NextResponse, session: SupabaseAuthSession) {

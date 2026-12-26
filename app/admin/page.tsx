@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { siteId } from "@/lib/platformStore";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
@@ -10,14 +11,6 @@ import { redirect } from "next/navigation";
 export default async function AdminDashboard() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") redirect("/login");
-
-  const [hackathons, announcements, userCount] = await Promise.all([
-    dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "*,registrations(count)", order: "createdAt.desc" }).then((rows) => rows.map(({ registrations, ...row }) => ({
-      ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
-    }))),
-    dbSelect<AnnouncementRow>("announcements", { id: "neq." + siteId, order: "createdAt.desc", limit: "5" }),
-    dbCount("users", { role: "USER" }),
-  ]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -42,6 +35,25 @@ export default async function AdminDashboard() {
             <p className="text-sm text-gray-400">Homepage, prizes, achievements, certificates and live updates</p></div>
           <span className="text-amber-300">Manage →</span>
         </Link>
+        <Suspense fallback={<p role="status" className="py-6 text-gray-400">Loading event statistics…</p>}>
+          <AdminOverview />
+        </Suspense>
+      </main>
+    </div>
+  );
+}
+
+async function AdminOverview() {
+  const [hackathons, announcements, userCount] = await Promise.all([
+    dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", { select: "id,title,status,startAt,endAt,maxRealParticipants,resultsPublished,registrations(count)", order: "createdAt.desc" }).then((rows) => rows.map(({ registrations, ...row }) => ({
+      ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
+    }))),
+    dbSelect<AnnouncementRow>("announcements", { select: "id,title,createdAt", id: "neq." + siteId, order: "createdAt.desc", limit: "5" }),
+    dbCount("users", { role: "USER" }),
+  ]);
+
+  return (
+    <>
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           {[
@@ -114,7 +126,6 @@ export default async function AdminDashboard() {
             </div>
           )}
         </div>
-      </main>
-    </div>
+    </>
   );
 }

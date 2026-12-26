@@ -3,21 +3,15 @@ import { loadPlatform, publicPlatform } from "@/lib/platformStore";
 import { dashboardAwards } from "@/lib/awards";
 import { rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
-import { getSession } from "@/lib/auth";
-import { dbSelect } from "@/lib/supabase-db";
-import type { HackathonRow, RegistrationRow, SubmissionRow, UserRow } from "@/lib/db-types";
-import { Fragment, Suspense } from "react";
+import { getDashboard } from "@/lib/auth";
+import ActivityGrid from "./ActivityGrid";
+import { activityColor } from "./activityColor";
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import LogoutButton from "./LogoutButton";
 
-type DashboardRegistration = Omit<RegistrationRow, "hackathon" | "submission"> & {
-  hackathon: HackathonRow;
-  submission: SubmissionRow | null;
-  history?: { submittedAt: string }[];
-};
-
-type DashboardUser = Omit<UserRow, "registrations"> & { registrations: DashboardRegistration[] };
+type DashboardRegistration = NonNullable<Awaited<ReturnType<typeof getDashboard>>>["profile"]["registrations"][number];
 
 function Icon({ name, className = "" }: { name: "home" | "layers" | "trophy" | "upload" | "arrow" | "spark" | "calendar" | "check" | "clock"; className?: string }) {
   const paths: Record<typeof name, React.ReactNode> = {
@@ -38,38 +32,16 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function activityColor(count: number | null) {
-  if (count === null) return "bg-transparent";
-  if (count === 0) return "bg-gray-800";
-  if (count === 1) return "bg-amber-950";
-  if (count === 2) return "bg-amber-800";
-  if (count <= 4) return "bg-amber-600";
-  return "bg-amber-400";
-}
-
-function statusStyle(status: HackathonRow["status"]) {
+function statusStyle(status: ReturnType<typeof eventStatus>) {
   if (status === "LIVE") return "border-emerald-400/20 bg-emerald-400/10 text-emerald-300";
   if (status === "UPCOMING") return "border-sky-300/20 bg-sky-300/10 text-sky-200";
   return "border-gray-700 bg-gray-800/70 text-gray-400";
 }
 
 export default async function DashboardPage() {
-  const [session, { site }] = await Promise.all([getSession(), publicPlatform()]);
-  if (!session) redirect("/login");
-
-  const loadProfile = (history: boolean) => dbSelect<DashboardUser>("users", {
-    select: "name,email,college,registrations:registrations(*,hackathon:hackathons(*),submission:submissions(*)" +
-      (history ? ",history:submission_history(submittedAt)" : "") + ")",
-    id: "eq." + session.sub, "registrations.order": "createdAt.desc", limit: "1",
-  });
-  const [user] = await loadProfile(true).catch((error: unknown) => {
-    // During a rolling upgrade the history relationship may not be in PostgREST yet.
-    if (error && typeof error === "object" && "code" in error &&
-        ["PGRST200", "PGRST205", "42P01"].includes(String(error.code))) return loadProfile(false);
-    throw error;
-  });
-
-  const profile = user ?? { name: session.name, email: session.email, college: null, registrations: [] };
+  const [dashboard, { site }] = await Promise.all([getDashboard(), publicPlatform()]);
+  if (!dashboard) redirect("/login");
+  const { session, profile } = dashboard;
   const registrations = (profile.registrations ?? []).map((registration) => ({
     ...registration, hackathon: { ...registration.hackathon, status: eventStatus(registration.hackathon) },
   }));
@@ -94,30 +66,6 @@ export default async function DashboardPage() {
     addActivity(registration.createdAt);
     for (const prior of registration.history ?? []) addActivity(prior.submittedAt);
     if (registration.submission) addActivity(registration.submission.submittedAt);
-  }
-  const gridStart = new Date(firstDay);
-  gridStart.setUTCDate(gridStart.getUTCDate() - ((gridStart.getUTCDay() + 6) % 7));
-  const weeks: Array<Array<{ date: string; count: number | null }>> = [];
-  const monthLabels: string[] = [];
-  let priorMonthKey = "";
-  for (let week = 0; ; week += 1) {
-    const weekStart = new Date(gridStart);
-    weekStart.setUTCDate(gridStart.getUTCDate() + week * 7);
-    if (weekStart > today) break;
-    const days = Array.from({ length: 7 }, (_, dayIndex) => {
-      const date = new Date(weekStart);
-      date.setUTCDate(weekStart.getUTCDate() + dayIndex);
-      const key = dateKey(date);
-      const inRange = date >= firstDay && date <= today;
-      return { date: key, count: inRange ? activityCounts.get(key) ?? 0 : null };
-    });
-    weeks.push(days);
-    const firstInRange = days.find((day) => day.count !== null);
-    const monthKey = firstInRange?.date.slice(0, 7) ?? "";
-    monthLabels.push(monthKey && monthKey !== priorMonthKey
-      ? new Date(`${monthKey}-01T00:00:00Z`).toLocaleDateString("en", { month: "short", timeZone: "UTC" })
-      : "");
-    if (monthKey) priorMonthKey = monthKey;
   }
   let currentStreak = 0;
   let longestStreak = 0;
@@ -187,7 +135,7 @@ export default async function DashboardPage() {
       <div className="min-w-0 flex-1">
         <header className="flex h-[60px] items-center justify-between border-b border-gray-800/90 px-5 sm:px-8">
           <div className="flex items-center gap-3 text-sm text-gray-400"><Icon name="home" className="h-4 w-4" /><span className="text-gray-600">/</span><span className="text-gray-100">Home</span></div>
-          <div className="ml-auto mr-3"><Notifications events={registrations.map(r => r.hackathon)} /></div>
+          <div className="ml-auto mr-3"><Notifications viewer={session} events={registrations.map(r => r.hackathon)} /></div>
           <Link href="/hackathons" className="inline-flex items-center gap-2 text-sm text-amber-400 transition-colors hover:text-amber-300">Explore challenges <Icon name="arrow" className="h-4 w-4" /></Link>
         </header>
 
@@ -227,22 +175,7 @@ export default async function DashboardPage() {
                   <span className="text-xs text-gray-400">{contributionCountInYear} contributions in the last year</span>
                 </div>
                 <div className="overflow-x-auto px-4 py-4 sm:px-6" role="img" aria-label={`Activity calendar: ${contributionCountInYear} contributions in the last year. Longest streak: ${longestStreak} days.`}>
-                  <div className="min-w-[650px]">
-                    <div className="relative mb-2 ml-[33px] h-4 text-[10px] leading-4 text-gray-500" aria-hidden="true">
-                      {monthLabels.map((month, index) => month ? <span key={`month-${index}`} className="absolute top-0 whitespace-nowrap" style={{ left: `${(index / weeks.length) * 100}%` }}>{month}</span> : null)}
-                    </div>
-                    <div className="grid gap-x-[3px] gap-y-[3px] text-[10px] text-gray-500" style={{ gridTemplateColumns: `30px repeat(${weeks.length}, minmax(8px, 1fr))` }}>
-                    {["Mon", "", "Wed", "", "Fri", "", ""].map((label, rowIndex) => <Fragment key={`day-row-${rowIndex}`}>
-                      <span className="h-[10px] pr-1 leading-[10px]">{label}</span>
-                      {weeks.map((week, weekIndex) => {
-                        const day = week[rowIndex];
-                        const count = day.count ?? 0;
-                        const dateLabel = new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-                        return <span key={`${weekIndex}-${day.date}`} aria-hidden="true" title={day.count === null ? undefined : `${dateLabel}: ${count} ${count === 1 ? "contribution" : "contributions"}`} className={`aspect-square min-w-2 rounded-[3px] ${activityColor(day.count)}`} />;
-                      })}
-                    </Fragment>)}
-                    </div>
-                  </div>
+                  <ActivityGrid end={dateKey(today)} counts={Object.fromEntries(activityCounts)} />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 text-xs text-gray-400 sm:px-6">
                   <p>Longest streak <span className="font-medium text-gray-200">{longestStreak} days</span></p>

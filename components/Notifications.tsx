@@ -1,29 +1,30 @@
 import { Suspense } from "react";
-import { getSession } from "@/lib/auth";
+import { getSession, type JWTPayload } from "@/lib/auth";
 import { presentationSettings, siteId } from "@/lib/platformStore";
 import { dbSelect, dbIn } from "@/lib/supabase-db";
 import type { AnnouncementRow, HackathonRow } from "@/lib/db-types";
 import { eventStatus } from "@/lib/hackathonTiming";
 import Inbox, { type Notice } from "./Inbox";
 
-type Props = { events?: HackathonRow[] };
+type NoticeEvent = Pick<HackathonRow, "id" | "title" | "status" | "startAt" | "endAt" | "updatedAt" | "resultsPublished">;
+type Props = { viewer?: JWTPayload; events?: NoticeEvent[] };
 
 export default function Notifications(props: Props) {
   return <Suspense fallback={null}><OptionalInbox {...props} /></Suspense>;
 }
 
-async function OptionalInbox({ events }: Props) {
-  const data = await loadInbox(events).catch(() => {
+async function OptionalInbox({ events, viewer }: Props) {
+  const data = await loadInbox(events, viewer).catch(() => {
     console.warn("Notification feed unavailable");
     return null;
   });
   return data ? <Inbox {...data} /> : null;
 }
 
-async function loadInbox(ownedEvents?: HackathonRow[]) {
+async function loadInbox(ownedEvents?: NoticeEvent[], viewer?: JWTPayload) {
   const { site } = await presentationSettings();
   if (!site.notifications) return null;
-  const user = await getSession();
+  const user = viewer ?? await getSession();
   if (!user) return null;
   const events = ownedEvents?.slice(0, 50) ?? (await dbSelect<{ event: HackathonRow }>("registrations", {
     select: "event:hackathons(id,title,status,startAt,endAt,updatedAt,resultsPublished)",
