@@ -1,12 +1,12 @@
 import Notifications from "@/components/Notifications";
-import { loadPlatform } from "@/lib/platformStore";
-import { participantAward } from "@/lib/awards";
+import { loadPlatform, publicPlatform } from "@/lib/platformStore";
+import { dashboardAwards } from "@/lib/awards";
 import { rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
 import type { HackathonRow, RegistrationRow, SubmissionRow, UserRow } from "@/lib/db-types";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import LogoutButton from "./LogoutButton";
@@ -54,7 +54,7 @@ function statusStyle(status: HackathonRow["status"]) {
 }
 
 export default async function DashboardPage() {
-  const session = await getSession();
+  const [session, { site }] = await Promise.all([getSession(), publicPlatform()]);
   if (!session) redirect("/login");
 
   const loadProfile = (history: boolean) => dbSelect<DashboardUser>("users", {
@@ -73,10 +73,7 @@ export default async function DashboardPage() {
   const registrations = (profile.registrations ?? []).map((registration) => ({
     ...registration, hackathon: { ...registration.hackathon, status: eventStatus(registration.hackathon) },
   }));
-  const { site } = await loadPlatform();
-  const awards = await Promise.all(registrations.filter(r => r.hackathon.resultsPublished).map(async r => ({
-    id: r.id, event: r.hackathon, award: await participantAward(site, r.hackathon, r.id),
-  })));
+  const published = registrations.filter(r => r.hackathon.resultsPublished);
   const activeRegistration = registrations.find(({ hackathon }) => hackathon.status === "LIVE");
   const submissions = registrations.flatMap((registration) => registration.submission ? [{ registration, submission: registration.submission }] : []);
   const reviewedCount = submissions.filter(({ submission }) => submission.score !== null).length;
@@ -203,17 +200,9 @@ export default async function DashboardPage() {
             <p className="flex items-center gap-2 text-xs text-gray-500"><Icon name="calendar" className="h-4 w-4" /> Your builder dashboard</p>
           </div>
 
-          {awards.length > 0 && <section className="mb-5 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-5">
-            <h2 className="font-semibold text-amber-300">Achievements &amp; rewards</h2>
-            {awards.map(({ id, event, award }) => <div key={id} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-amber-400/15 pt-3 text-sm">
-              <div><Link className="text-white hover:text-amber-300" href={"/hackathons/" + event.id + "/leaderboard"}>{event.title} →</Link>
-                {award && <p className="mt-1 text-gray-300">Rank #{award.rank}
-                  {award.earned && " · " + site.badge + " · Outscored " + award.percent + "% of peers"}
-                  {award.amount > 0 && " · Prize " + rupees(award.amount)}{award.reward && " · " + award.reward}</p>}
-              </div>
-              {award?.earned && site.certificates && <Link className="rounded-lg bg-amber-400 px-4 py-2 text-black" href={"/dashboard/certificates/" + id}>View certificate</Link>}
-            </div>)}
-          </section>}
+          {published.length > 0 && <Suspense fallback={<p className="mb-5 text-gray-400">Loading rewards…</p>}>
+            <Rewards published={published} />
+          </Suspense>}
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5">
               <section aria-label="Your profile and progress" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
@@ -334,4 +323,20 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+async function Rewards({ published }: { published: DashboardRegistration[] }) {
+  const [{ site }, calculate] = await Promise.all([loadPlatform(), dashboardAwards(published)]);
+  const awards = calculate(site);
+  return <section className="mb-5 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-5">
+    <h2 className="font-semibold text-amber-300">Achievements &amp; rewards</h2>
+    {awards.map(({ id, event, award }) => <div key={id} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-amber-400/15 pt-3 text-sm">
+      <div><Link className="text-white hover:text-amber-300" href={"/hackathons/" + event.id + "/leaderboard"}>{event.title} →</Link>
+        {award && <p className="mt-1 text-gray-300">Rank #{award.rank}
+          {award.earned && " · " + site.badge + " · Outscored " + award.percent + "% of peers"}
+          {award.amount > 0 && " · Prize " + rupees(award.amount)}{award.reward && " · " + award.reward}</p>}
+      </div>
+      {award?.earned && site.certificates && <Link className="rounded-lg bg-amber-400 px-4 py-2 text-black" href={"/dashboard/certificates/" + id}>View certificate</Link>}
+    </div>)}
+  </section>;
 }

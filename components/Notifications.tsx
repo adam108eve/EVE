@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getSession } from "@/lib/auth";
-import { loadPlatform, siteId } from "@/lib/platformStore";
+import { presentationSettings, siteId } from "@/lib/platformStore";
 import { dbSelect, dbIn } from "@/lib/supabase-db";
 import type { AnnouncementRow, HackathonRow } from "@/lib/db-types";
 import { eventStatus } from "@/lib/hackathonTiming";
@@ -21,7 +21,7 @@ async function OptionalInbox({ events }: Props) {
 }
 
 async function loadInbox(ownedEvents?: HackathonRow[]) {
-  const { site } = await loadPlatform();
+  const { site } = await presentationSettings();
   if (!site.notifications) return null;
   const user = await getSession();
   if (!user) return null;

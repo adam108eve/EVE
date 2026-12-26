@@ -1,4 +1,4 @@
-import { loadPlatform } from "@/lib/platformStore";
+import { publicPlatform } from "@/lib/platformStore";
 import { prizeFor, rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
@@ -9,9 +9,9 @@ import Link from "next/link";
 
 export default async function HackathonsPage() {
   const [session, { site }, rows] = await Promise.all([
-    getSession(), loadPlatform(),
+    getSession(), publicPlatform(),
     dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", {
-      select: "*,registrations(count)", order: "startAt.asc",
+      select: "id,title,description,startAt,endAt,status,maxRealParticipants,registrations(count)", order: "startAt.asc",
     }),
   ]);
   const hackathons = rows.map(({ registrations, ...row }) => ({

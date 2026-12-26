@@ -25,7 +25,7 @@ const { POST: verify } = await import("../../app/api/hackathons/[id]/verify-paym
 const { POST: webhook } = await import("../../app/api/webhooks/razorpay/route.ts");
 const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.ts");
 const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
-const { certificateFor } = await import("../../lib/awards.ts");
+const { certificateFor, dashboardAwards } = await import("../../lib/awards.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -279,4 +279,17 @@ test("certificate requires ownership, enabled issuance and published results", a
   assert.equal(calls[0].query.get("userId"),"eq." + profile.id);
   assert.equal(calls[0].query.get("id"),"eq.someone-else");
   assert.equal(await certificateFor(defaults,profile.id,"own"),null);
+});
+
+test("dashboard batches published events and keeps scores isolated by event", async t => {
+  const calls = mockProvider(t, [["/rest/v1/leaderboard_entries", [
+    {hackathonId:"one",registrationId:"a",rank:1,score:10,isPlaceholder:false},
+    {hackathonId:"two",registrationId:"b",rank:1,score:5,isPlaceholder:false},
+  ]]]);
+  const calculate = await dashboardAwards(["one","two","hidden"].map((id,i) => ({
+    id:["a","b","c"][i],hackathon:{id,title:id,resultsPublished:id!=="hidden"},
+  })));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].query.get("hackathonId"),'in.("one","two")');
+  assert.deepEqual(calculate(defaults).map(r=>r.award.percent),[0,0]);
 });

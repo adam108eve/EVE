@@ -3,7 +3,8 @@ import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert, dbUpdate } from "@/lib/supabase-db";
 import { platformSchema } from "@/lib/platform";
-import { siteId } from "@/lib/platformStore";
+import { revalidateTag } from "next/cache";
+import { platformTag, siteId } from "@/lib/platformStore";
 
 const editSchema = z.object({ site: platformSchema, revision: z.uuid().nullable() }).strict();
 
@@ -25,6 +26,9 @@ export async function PUT(req: NextRequest) {
       const rows = await dbUpdate("announcements", { id: siteId, title: revision }, values);
       if (!rows.length) return conflict();
     }
+    // The database write already succeeded even if the cache service is down.
+    try { revalidateTag(platformTag, { expire: 0 }); }
+    catch { console.warn("Public content cache invalidation unavailable"); }
     return NextResponse.json({ revision: values.title });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "23505") return conflict();

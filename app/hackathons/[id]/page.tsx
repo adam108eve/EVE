@@ -1,4 +1,4 @@
-import { loadPlatform } from "@/lib/platformStore";
+import { publicPlatform } from "@/lib/platformStore";
 import { prizeFor, rupees } from "@/lib/platform";
 import { eventStatus } from "@/lib/hackathonTiming";
 import { getSession } from "@/lib/auth";
@@ -14,15 +14,14 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function HackathonDetailPage({ params }: Props) {
   const { id } = await params;
-  const [session, { site }] = await Promise.all([getSession(), loadPlatform()]);
-  const prize = prizeFor(site, id);
-  const pool = prize.amounts.reduce((a,b) => a+b,0);
-
-  const [hackathonBase, announcementRows, registrationCount] = await Promise.all([
+  const [session, { site }, hackathonBase, announcementRows, registrationCount] = await Promise.all([
+    getSession(), publicPlatform(),
     dbOne<HackathonRow>("hackathons", { id }),
     dbSelect<AnnouncementRow>("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
     dbCount("registrations", { hackathonId: id }),
   ]);
+  const prize = prizeFor(site, id);
+  const pool = prize.amounts.reduce((a,b) => a+b,0);
   const hackathon = hackathonBase ? { ...hackathonBase, status: eventStatus(hackathonBase), announcements: announcementRows, _count: { registrations: registrationCount } } : null;
 
   if (!hackathon) notFound();

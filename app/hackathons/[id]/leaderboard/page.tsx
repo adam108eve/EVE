@@ -1,4 +1,4 @@
-import { loadPlatform } from "@/lib/platformStore";
+import { publicPlatform } from "@/lib/platformStore";
 import { prizeFor, rupees } from "@/lib/platform";
 import { dbOne, dbSelect } from "@/lib/supabase-db";
 import type { LeaderboardRow } from "@/lib/db-types";
@@ -10,9 +10,10 @@ type Props = { params: Promise<{ id: string }> };
 
 export default async function LeaderboardPage({ params }: Props) {
   const { id } = await params;
-  const session = await getSession();
-
-  const hackathon = await dbOne<{ title: string; resultsPublished: boolean }>("hackathons", { id }, "title,resultsPublished");
+  const [session, hackathon] = await Promise.all([
+    getSession(),
+    dbOne<{ title: string; resultsPublished: boolean }>("hackathons", { id }, "title,resultsPublished"),
+  ]);
   if (!hackathon) notFound();
 
   const user = session ? { name: session.name, email: session.email, role: session.role } : null;
@@ -31,15 +32,13 @@ export default async function LeaderboardPage({ params }: Props) {
     );
   }
 
-  const prize = prizeFor((await loadPlatform()).site, id);
-  const entries = await dbSelect<LeaderboardRow>("leaderboard_entries", { hackathonId: `eq.${id}`, order: "rank.asc" });
-
-  // Find own registrationId
-  let ownRegistrationId: string | null = null;
-  if (session) {
-    const reg = await dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId: id }, "id");
-    ownRegistrationId = reg?.id ?? null;
-  }
+  const [{ site }, entries, registration] = await Promise.all([
+    publicPlatform(),
+    dbSelect<LeaderboardRow>("leaderboard_entries", { hackathonId: `eq.${id}`, order: "rank.asc" }),
+    session ? dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId: id }, "id") : null,
+  ]);
+  const prize = prizeFor(site, id);
+  const ownRegistrationId = registration?.id ?? null;
 
   return (
     <div className="min-h-screen flex flex-col">

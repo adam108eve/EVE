@@ -27,7 +27,7 @@ export async function getSessionFromRequest(req: NextRequest): Promise<JWTPayloa
 async function resolveSession(accessToken: string): Promise<JWTPayload | null> {
   const authUser = await getSupabaseUser(accessToken);
   if (!authUser) return null;
-  const user = await dbOne<{ id: string; email: string; role: string; name: string }>("users", { authUserId: authUser.id });
+  const user = await dbOne<{ id: string; email: string; role: string; name: string }>("users", { authUserId: authUser.id }, "id,email,role,name");
   if (!user || !canUseIdentity(authUser, user.role)) return null;
   // Database roles are authoritative, so demotions take effect immediately.
   if (user.role !== "USER" && user.role !== "ADMIN") return null;

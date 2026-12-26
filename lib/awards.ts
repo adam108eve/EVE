@@ -1,5 +1,5 @@
 import "server-only";
-import { dbOne, dbSelect } from "./supabase-db";
+import { dbIn, dbOne, dbSelect } from "./supabase-db";
 import type { HackathonRow, LeaderboardRow } from "./db-types";
 import { awardFor, type Platform } from "./platform";
 
@@ -22,4 +22,23 @@ export async function certificateFor(site: Platform, userId: string, id: string)
   if (!row?.event?.resultsPublished) return null;
   const award = await participantAward(site, row.event, id);
   return award?.earned ? { event: row.event, award } : null;
+}
+
+type RankedRegistration = { id: string; hackathon: Pick<HackathonRow, "id" | "title" | "resultsPublished"> };
+
+export async function dashboardAwards(registrations: RankedRegistration[]) {
+  const published = registrations.filter(r => r.hackathon.resultsPublished);
+  // At most 100 participants per event. Stay below PostgREST's 1000-row page limit.
+  const batches = [];
+  for (let i = 0; i < published.length; i += 8) {
+    batches.push(dbSelect<LeaderboardRow>("leaderboard_entries", {
+      select: "hackathonId,registrationId,rank,score,isPlaceholder",
+      hackathonId: dbIn(published.slice(i, i + 8).map(r => r.hackathon.id)),
+      registrationId: "not.is.null", isPlaceholder: "eq.false",
+    }));
+  }
+  const rows = (await Promise.all(batches)).flat();
+  return (site: Platform) => published.map(({ id, hackathon: event }) => ({
+    id, event, award: awardFor(site, event, id, rows.filter(row => row.hackathonId === event.id)),
+  }));
 }
