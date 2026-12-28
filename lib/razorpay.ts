@@ -8,7 +8,7 @@ export function checkoutMode(): "test" | "live" | null {
   const webhook = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!id || !secret || !webhook || webhook === secret) return null;
   if (id.startsWith("rzp_test_")) return "test";
-  if (process.env.TEST_SIGNUPS !== "true" && id.startsWith("rzp_live_")) return "live";
+  // This deployment is intentionally test-only, regardless of signup settings.
   return null;
 }
 
@@ -37,6 +37,8 @@ export function verifyWebhookSignature(rawBody: Buffer, signature: string, webho
 export async function razorpayRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { keyId, keySecret } = getRazorpayConfig();
   const response = await fetch(`https://api.razorpay.com/v1${path}`, {
+    signal: AbortSignal.timeout(6000),
+    redirect: "error",
     ...init,
     headers: {
       Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
@@ -54,10 +56,13 @@ export async function razorpayRequest<T>(path: string, init: RequestInit = {}): 
 }
 
 export async function refundPayment(paymentId: string, amountPaise: number): Promise<"REFUNDED" | "REFUNDING"> {
-  const refund = await razorpayRequest<{ status?: string }>(`/payments/${encodeURIComponent(paymentId)}/refund`, {
-    method: "POST",
-    headers: { "X-Refund-Idempotency": `registration-${paymentId}` },
-    body: JSON.stringify({ amount: amountPaise }),
-  });
+  const refund = await razorpayRequest<{ payment_id: string; amount: number; currency: string; status: string }>(
+    "/payments/" + encodeURIComponent(paymentId) + "/refund", {
+      method: "POST",
+      headers: { "X-Refund-Idempotency": "registration-" + paymentId },
+      body: JSON.stringify({ amount: amountPaise }),
+    });
+  if (refund.payment_id !== paymentId || refund.amount !== amountPaise || refund.currency !== "INR" ||
+      !["processed", "pending"].includes(refund.status)) throw new Error("REFUND_UNCONFIRMED");
   return refund.status === "processed" ? "REFUNDED" : "REFUNDING";
 }

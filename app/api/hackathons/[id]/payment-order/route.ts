@@ -1,3 +1,4 @@
+import { testOrder, ORDER_TTL } from "@/lib/registrationPayments";
 import { registrationClosed } from "@/lib/hackathonTiming";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -35,11 +36,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registrations are full." }, { status: 409 });
 
     const config = getRazorpayConfig();
-    const existingAttempts = await dbSelect<{ orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
+    const existingAttempts = await dbSelect<{ paymentMode?: string; orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
       select: "*", userId: `eq.${session.sub}`, hackathonId: `eq.${hackathonId}`, status: "eq.CREATED", order: "createdAt.desc", limit: "1",
     });
     const existingAttempt = existingAttempts[0];
-    if (existingAttempt?.amountPaise === hackathon.registrationFeePaise) {
+    if (existingAttempt?.amountPaise === hackathon.registrationFeePaise && testOrder(existingAttempt)
+      && Date.parse(existingAttempt.createdAt) > Date.now() - ORDER_TTL) {
       return NextResponse.json({ keyId: config.keyId, orderId: existingAttempt.orderId, amountPaise: existingAttempt.amountPaise, currency: "INR", hackathonTitle: hackathon.title });
     }
 
@@ -48,8 +50,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       method: "POST",
       body: JSON.stringify({ amount: hackathon.registrationFeePaise, currency: "INR", receipt, notes: { hackathonId, participantId: session.sub } }),
     });
+    if (!/^order_[A-Za-z0-9]+$/.test(order.id)) throw new Error("Invalid order");
     await dbInsert("registration_payment_orders", {
-      id: randomUUID(), userId: session.sub, hackathonId, orderId: order.id,
+      id: "test:" + randomUUID(), userId: session.sub, hackathonId, orderId: order.id,
       amountPaise: hackathon.registrationFeePaise, currency: "INR", status: "CREATED",
       // Older databases require this timestamp without a column default.
       updatedAt: new Date().toISOString(),

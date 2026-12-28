@@ -27,6 +27,9 @@ const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.t
 const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
 const { certificateFor, dashboardAwards } = await import("../../lib/awards.ts");
 const { resolveDashboard } = await import("../../lib/auth.ts");
+const { reconcileOrder } = await import("../../lib/reconcilePayments.ts");
+const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
+const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -312,3 +315,72 @@ test("dashboard rejects elevated test accounts and unknown roles", async t => {
   assert.equal(await resolveDashboard("test"),null);
   assert.equal(await resolveDashboard("test"),null);
 });
+
+const oldOrder = { ...attempt, paymentMode: "test", paymentId: null, createdAt: "2020-01-01T00:00:00Z", updatedAt: "2020-01-01T00:00:00Z" };
+const ledger = "/rest/v1/registration_payment_orders";
+const providerOrder = { id: payment.order_id, amount: 5000, currency: "INR", amount_paid: 0, status: "created" };
+const refundRow = { ...oldOrder, status: "REFUND_REQUIRED", paymentId: payment.id };
+const captured = { ...payment, amount_refunded: 0, refund_status: null };
+const refund = { payment_id: payment.id, amount: 5000, currency: "INR", status: "processed" };
+
+test("reject missing payment details and live orders before making any requests", async t => {
+  const calls = paymentSetup(t, []);
+  for (const key of ["amount","currency","id","order_id"]) {
+    await assert.rejects(completePaidRegistration({ ...payment, [key]: null }), /INVALID_PAYMENT/);
+  }
+  assert.equal(await reconcileOrder({ ...oldOrder, paymentMode: "live" }), "review");
+  process.env.TEST_SIGNUPS = "false";
+  process.env.RAZORPAY_KEY_ID = "rzp_live_example";
+  assert.equal(checkoutMode(), null);
+  assert.equal(calls.length, 0);
+});
+
+test("only cron or a verified admin can reconcile", async t => {
+  paymentSetup(t, [["/rest/v1/users", [profile]]]);
+  assert.equal((await cron(request())).status, 403);
+  assert.equal((await reconcile(authenticated())).status, 403);
+});
+
+test("close a stale attempt only after confirming no payment and claiming the unchanged row", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/orders/order_example", providerOrder], ["/v1/orders/order_example/payments", { count: 0, items: [] }],
+    [ledger, [{}]],
+  ]);
+  assert.equal(await reconcileOrder(oldOrder), "closedUnpaid");
+  const update = calls.at(-1);
+  assert.equal(update.query.get("paymentMode"), "eq.test");
+  assert.equal(update.query.get("paymentId"), "is.null");
+  assert.equal(update.query.get("updatedAt"), "eq." + oldOrder.updatedAt);
+  assert.equal(update.body.status, "FAILED");
+});
+
+test("an authorized payment is never closed as unpaid", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/orders/order_example", providerOrder],
+    ["/v1/orders/order_example/payments", { count: 1, items: [{ ...payment, status: "authorized" }] }],
+  ]);
+  assert.equal(await reconcileOrder(oldOrder), "review");
+  assert.equal(calls.length, 2);
+});
+
+for (const status of ["pending", "processed"]) {
+  test("interrupted refund with provider status " + status + " is never resubmitted", async t => {
+    const calls = paymentSetup(t, [
+      ["/v1/payments/pay_example", { ...payment, status: "refunded", amount_refunded: 5000, refund_status: "full" }],
+      ["/v1/payments/pay_example/refunds", { count: 1, items: [{ ...refund, status }] }], [ledger, [{}]],
+    ]);
+    assert.equal(await reconcileOrder(refundRow), status === "pending" ? "pending" : "refunded");
+    assert.equal(calls.at(-1).body.status, status === "pending" ? "REFUNDING" : "REFUNDED");
+    assert.ok(!calls.some(c => c.method === "POST"));
+  });
+}
+for (const claimed of [true, false]) {
+  test("retry interrupted refund only with exclusive claim " + claimed, async t => {
+    const calls = paymentSetup(t, [
+      ["/v1/payments/pay_example", captured], ["/v1/payments/pay_example/refunds", { count: 0, items: [] }],
+      [ledger, claimed ? [{}] : []], ...(claimed ? [["/v1/payments/pay_example/refund", refund], [ledger, [{}]]] : []),
+    ]);
+    assert.equal(await reconcileOrder(refundRow), claimed ? "refunded" : "changed");
+    assert.equal(calls.filter(c => c.method === "POST").length, Number(claimed));
+  });
+}

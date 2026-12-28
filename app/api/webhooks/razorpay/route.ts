@@ -1,13 +1,14 @@
+import { syncRefund } from "@/lib/reconcilePayments";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
-import { completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
+import { requiresRefund, completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
 import { checkoutMode, verifyWebhookSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
 type RazorpayEvent = {
   event?: string;
-  payload?: { payment?: { entity?: CapturedPayment } };
+  payload?: { refund?: { entity?: { payment_id?: string } }; payment?: { entity?: CapturedPayment } };
 };
 
 export async function POST(req: NextRequest) {
@@ -29,6 +30,14 @@ export async function POST(req: NextRequest) {
     const previousEvent = await dbOne<{ eventId: string }>("razorpay_webhook_events", { eventId });
     if (previousEvent) return NextResponse.json({ received: true, duplicate: true });
 
+    if (event.event === "refund.processed" || event.event === "refund.failed") {
+      const paymentId = event.payload?.refund?.entity?.payment_id;
+      if (typeof paymentId !== "string" || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+        return NextResponse.json({ error: "Invalid refund event" }, { status: 400 });
+      }
+      await syncRefund(paymentId);
+    }
+
     if (event.event === "payment.captured") {
       const payment = event.payload?.payment?.entity;
       if (!payment?.id || !payment.order_id || !Number.isInteger(payment.amount) || !payment.currency || payment.status !== "captured") {
@@ -39,7 +48,7 @@ export async function POST(req: NextRequest) {
         if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
         try { await completePaidRegistration(payment); }
         catch (error) {
-          if (error instanceof Error && ["REFUND_PENDING", "FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
+          if (requiresRefund(error)) {
             await refundIfRequired(payment);
           } else {
             throw error;

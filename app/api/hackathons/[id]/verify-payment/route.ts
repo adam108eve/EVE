@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne } from "@/lib/supabase-db";
-import { completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
+import { requiresRefund, completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
 import { getRazorpayConfig, razorpayRequest, verifyCheckoutSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const payment = await razorpayRequest<CapturedPayment>(`/payments/${encodeURIComponent(callback.razorpay_payment_id)}`);
-    if (payment.order_id !== attempt.orderId || payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) {
+    if (payment.id !== callback.razorpay_payment_id || payment.order_id !== attempt.orderId || payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) {
       return NextResponse.json({ error: "Payment details do not match the order." }, { status: 400 });
     }
     if (payment.status !== "captured") return NextResponse.json({ error: "Payment has not been captured yet. Check again shortly." }, { status: 409 });
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const registration = await completePaidRegistration(payment);
       return NextResponse.json({ registration });
     } catch (error) {
-      if (error instanceof Error && ["REFUND_PENDING", "FULL_REFUND_REQUIRED", "FEE_CHANGED", "ENDED", "ALREADY_REGISTERED"].includes(error.message)) {
+      if (requiresRefund(error)) {
         const refundStatus = await refundIfRequired(payment);
         return NextResponse.json({
           error: refundStatus === "REFUND_REQUIRED"
