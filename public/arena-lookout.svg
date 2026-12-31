@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" fill="none">
+  <defs>
+    <linearGradient id="edge"><stop stop-color="#201d22"/><stop offset="1" stop-color="#201d22" stop-opacity="0"/></linearGradient>
+    <radialGradient id="dusk" cx=".59" cy=".54" r=".6">
+      <stop stop-color="#f6b04f"/><stop offset=".33" stop-color="#ab5635"/><stop offset=".68" stop-color="#4c3033"/><stop offset="1" stop-color="#201d22"/>
+    </radialGradient>
+    <linearGradient id="glass" x2=".2" y2="1"><stop stop-color="#ffda81"/><stop offset="1" stop-color="#ff8738"/></linearGradient>
+    <path id="pine" d="M0 0l-8 23 4-2-9 18 7-3-13 22 9-3-14 21 20-4v12h7V72l20 4L9 55l9 3L5 36l8 3-9-18 5 2z"/>
+    <path id="grove" d="M0 100V52l6-6-2 1 4-11 5 12h-2l5 6 4-16-3 2 6-13 3 12 5 7-2 1 4 5 6-19-4 1 8-22 8 22-4-1 9 18h-3l3 4 4-9-1 1 4-11 5 12h-2l5 6 4-16-3 2 6-15 6 16-3-1 8 19 5-7-2 1 8-23 7 23-3-1 9 25v23Z"/>
+    <path id="star" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z"/>
+  </defs>
+  <path fill="url(#dusk)" d="M0 0h760v340H0z"/>
+  <g fill="#ffe2a3">
+    <use href="#star" x="326" y="48"/><use href="#star" x="590" y="65"/><use href="#star" x="242" y="85"/>
+    <circle cx="388" cy="75" r="1.6"/><circle cx="490" cy="35" r="1.4"/><circle cx="524" cy="62" r="1"/><circle cx="273" cy="32" r="1"/><circle cx="631" cy="29" r="1.4"/><circle cx="210" cy="68" r="1"/><circle cx="356" cy="102" r="1.5"/><circle cx="442" cy="46" r="1"/>
+    <circle cx="449" cy="157" r="65" fill="#ffda83"/>
+  </g>
+  <path stroke="#ffd497" stroke-width="2" d="M303 119h121m-96 6h41m114-14h69m-57 4h82m-303 31h99m12 0h39"/>
+  <path fill="#bc6841" d="M0 178 183 92l112 72 41-22 43 22 17-8 35 14 77-35 33 16 52-36 167-24v249H0Z"/>
+  <path fill="#743e37" d="m0 101 192 28 63-31 69 63 35 10 38 25 43-16 31-1 84-48 44 12 90-61 71 30v228H0Z"/>
+  <path fill="#e28a4e" d="m256 99 68 62 35 10-42-5-22-18 7 14-32-39 2 11zM555 131l-84 48 26-7-7 7 47-30-3 7z"/>
+  <path fill="#422a30" d="M0 130 245 145 393 218 520 184 708 101 760 98V340H0Z"/>
+  <g fill="#30252b"><use href="#grove" x="214" y="145"/><use href="#grove" x="316" y="180"/><use href="#grove" x="422" y="192"/><use href="#grove" x="614" y="123"/></g>
+  <path fill="#191a20" d="m0 162 196 4 199 96 125-21 132-14 108-77v190H0Z"/>
+  <g fill="#191a20"><use href="#pine" transform="translate(665 59) scale(2.2)"/><use href="#pine" transform="translate(708 25) scale(2.9)"/><use href="#pine" transform="translate(627 128) scale(1.5)"/><use href="#pine" transform="translate(340 154) scale(1.2)"/></g>
+  <g stroke-linejoin="round">
+    <path fill="#100f16" d="m380 247 83-114 103 18 59 81-16-2v43H393v-29Z"/>
+    <path fill="#55332b" d="m463 140 64 98v29H397v-30Z"/>
+    <path fill="url(#glass)" d="m462 161 48 76h-96Z"/>
+    <path stroke="#301f24" stroke-width="5" d="M462 156v85m-18-54v55m36-55v55m-63-31h89"/>
+    <path fill="#231921" d="M404 240h112v28H404z"/>
+    <path fill="#ffae51" d="M415 245h42v14h-42zm53 0h39v14h-39zm84-7h34v19h-34z"/>
+    <path stroke="#47232a" stroke-width="3" d="M436 244v16m52-16v16m80-23v21"/>
+    <path fill="#32232b" d="m462 136 100 15 59 79-92 10Z"/>
+    <path stroke="#714038" stroke-width="2" d="m477 149 53 82m-37-79 53 78m-36-75 52 73m-36-70 51 68m-33-65 48 64"/>
+    <path stroke="#ffb957" stroke-width="4" d="m383 243 79-107 101 15m-100-14 68 103"/>
+    <path fill="#191820" d="M542 168v-41h14v58z"/>
+    <path stroke="#ffcf84" stroke-width="2" d="M542 165v-38h14M393 268h137"/>
+    <path stroke="#ffdba2" stroke-opacity=".52" stroke-width="3" d="M549 119c9-18-31-13-20-37"/>
+  </g>
+  <path fill="#0f1217" d="M0 240 207 214 402 272 587 268 760 168v172H0Z"/>
+  <path fill="#96502d" d="M458 273h15l-37 15 70 14-75 38h-66l112-36-67-15z"/>
+  <path stroke="#ffb44b" stroke-width="2" d="m457 274-42 15 43 10m32 9-57 19"/>
+  <g fill="#0f1217"><use href="#pine" transform="translate(281 91) scale(2.6)"/><use href="#pine" transform="translate(364 178) scale(1.5)"/><use href="#pine" transform="translate(635 180) scale(1.7)"/><use href="#pine" transform="translate(755 77) scale(2.8)"/></g>
+  <rect width="260" height="340" fill="url(#edge)"/>
+</svg>

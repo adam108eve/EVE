@@ -1,4 +1,4 @@
-import { Action, PageTitle, Status } from "@/components/UI";
+import { Action, Status } from "@/components/UI";
 import { ist, timing, priority } from "@/lib/eventDisplay";
 import { publicEvents } from "@/lib/publicEvents";
 import Icon from "@/components/ArenaIcon";
@@ -88,17 +88,24 @@ export default async function DashboardPage() {
     return items;
   }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 4);
 
+  const initials = profile.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase();
   return (
-    <main id="main" tabIndex={-1} className="wrap page">
-      <PageTitle title={(registrations.length?"Welcome back, ":"Welcome, ")+profile.name.trim().split(" ")[0]} subtitle={!registrations.length?"Choose your first solo challenge. Your work and feedback stay private.":registrations.length+" joined · "+submissions.length+" submitted · "+reviewedCount+(reviewedCount===1?" published review":" published reviews")}>
-        <nav className="cluster" aria-label="Quick actions">
-          <Link href="/hackathons" className="text-link">Find events</Link>
-          <Action href="/dashboard/results" secondary>Results</Action>
-          <Action href="/dashboard/profile" secondary>My profile</Action>
+    <main id="main" tabIndex={-1} className="wrap page studio">
+      <header className="identity">
+        <Link href="/dashboard/profile" className="monogram" aria-label="My profile">{initials}</Link>
+        <div>
+          <h1>{registrations.length?"Welcome back":"Welcome"}, {profile.name.trim().split(/\s+/)[0]}</h1>
+          <p>{profile.name} · {profile.college || (profile.role==="ADMIN"?"Platform admin":"Participant")}</p>
+        </div>
+        <nav aria-label="Quick actions">
+          <Link href="#hackathons"><strong>{registrations.length}</strong> Joined</Link>
+          <Link href="#submissions"><strong>{submissions.length}</strong> Submitted</Link>
+          <Link href="/dashboard/results"><strong>{reviewedCount}</strong> Reviewed</Link>
         </nav>
-      </PageTitle>
-      {next?<section className="ridge focus-event"><div>
-        <div className="cluster"><h2>{next.hackathon.title}</h2><Status status={next.hackathon.status}/></div>
+      </header>
+      {next?<section className="lookout"><div>
+        <div className="cluster"><Status status={next.hackathon.status}/><span>{next.submission?next.hackathon.title:next.hackathon.status==="LIVE"?"Your current challenge":"Up next"}</span></div>
+        <h2>{next.submission?.title || next.hackathon.title}</h2>
         <p>{timing(next.hackathon)}{next.submission&&<span className="block success">Submission received</span>}</p>
         <ol className="milestones" aria-label="Competition progress">
           <li aria-current={next.hackathon.status==="UPCOMING"?"step":undefined} data-done="true">Joined</li>
@@ -106,10 +113,13 @@ export default async function DashboardPage() {
           <li aria-current={next.submission?"step":undefined} data-done={!!next.submission}>{next.submission?"Submitted":"Submit"}</li>
           <li>Review</li>
         </ol>
+        <div className="cluster">
         <Action href={"/hackathons/"+next.hackathon.id+(next.hackathon.status==="LIVE"?"/submit":"")}>
           {next.hackathon.status==="UPCOMING"?"Read the brief":next.submission?"Replace submission":"Submit project"}
         </Action>
-      </div></section>:<section id={registrations.length?undefined:"hackathons"} className="ridge focus-event"><div><h2>{registrations.length?"Find your next hackathon":"Start with a brief"}</h2>
+        {next.hackathon.status==="LIVE"&&<Link href={"/hackathons/"+next.hackathon.id} className="brief-link">View brief →</Link>}
+        </div>
+      </div></section>:<section id={registrations.length?undefined:"hackathons"} className="lookout"><div><h2>{registrations.length?"Find your next hackathon":"Start with a brief"}</h2>
         <p>Compare deadlines and entry terms, then register. Your submission checklist will be available when the event opens.</p>
         <Action href="/hackathons">Explore hackathons</Action></div></section>}
       <div className="split dashboard">
@@ -149,20 +159,23 @@ export default async function DashboardPage() {
             <Link className="text-link" href="/#evaluation">How judging works →</Link>
           </section>}
           {latest&&<section className="panel inset scores">
-            <div className="spread"><h2>Performance history</h2><strong>Best · {Math.max(...reviews.map(r=>r.score))}/100</strong></div>
+            <span className="eyeline">Latest review · {latest.event.title}</span>
+            <h2>Judge feedback</h2>
+            <p className="whitespace-pre-wrap">{latest.feedback||"The judge published a score without written feedback."}</p>
+            <details><summary>Performance history</summary>
+            <div className="spread"><strong>Best · {Math.max(...reviews.map(r=>r.score))}/100</strong></div>
             <p>Published scores by event closing date, newest first</p>
             {reviews.slice(0,6).map(review=><div className="score-row" key={review.id}>
               <Link href={"/hackathons/"+review.event.id+"/leaderboard"}>{review.event.title}</Link>
               <progress max={100} value={review.score} aria-label={review.event.title+" score"}/>
               <strong>{review.score}/100</strong>
             </div>)}
-            <h3>Latest review · {latest.event.title}</h3>
-            <p className="whitespace-pre-wrap">{latest.feedback||"The judge published a score without written feedback."}</p>
+            </details>
             <Link className="text-link" href="/dashboard/results">All results →</Link>
           </section>}
           {settings&&verified.size>0&&<Rewards awards={awards.filter(a=>a.award)} site={settings.site}/>}
           {registrations.length>0&&<>
-          <section aria-labelledby="activity-calendar-heading" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
+          <details className="panel activity-fold"><summary>Activity calendar · past year</summary>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 px-5 py-4 sm:px-6">
               <h2 id="activity-calendar-heading" className="text-sm font-semibold text-white">Activity</h2>
               <span className="text-xs text-gray-400">{contributionCountInYear} contributions in the last year</span>
@@ -179,12 +192,11 @@ export default async function DashboardPage() {
               </div>
             </div>
             <p className="sr-only">Contributions count completed hackathon registrations and submitted projects.</p>
-          </section>
+          </details>
 
           <section aria-labelledby="activity-heading" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
             <div className="flex items-center justify-between border-b border-gray-800 px-5 py-4 sm:px-6">
               <h2 id="activity-heading" className="text-sm font-semibold text-white">Recent activity</h2>
-              <span className="text-xs text-gray-500">Latest activity</span>
             </div>
             {activity.length ? <ol className="divide-y divide-gray-800/80">
               {activity.map((item, index) => <li key={`${item.kind}-${item.date}-${index}`} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
@@ -199,22 +211,35 @@ export default async function DashboardPage() {
             </div>}
           </section>
 
-          <section id="submissions" aria-labelledby="submissions-heading" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900 scroll-mt-5">
-            <div className="flex items-center justify-between border-b border-gray-800 px-5 py-4 sm:px-6">
-              <h2 id="submissions-heading" className="text-lg font-semibold text-white">Your submissions</h2>
-              <span className="text-xs text-gray-500">{submissions.length} total</span>
+          <section id="submissions" aria-labelledby="submissions-heading" className="project-log">
+            <div className="spread">
+              <h2 id="submissions-heading">Your submissions</h2>
+              <Link href="/hackathons" className="text-link">Find a challenge →</Link>
             </div>
-            {submissions.length ? <div className="divide-y divide-gray-800/80">
-              {submissions.map(({ registration, submission }) => <article key={submission.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-6">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-amber-400/10 text-amber-300"><Icon name="upload" className="h-[18px] w-[18px]" /></span>
-                <div className="submission-name min-w-0 flex-1"><h3 className="text-sm font-medium text-gray-100">{submission.title}</h3><p className="mt-0.5 text-xs text-gray-500">{registration.hackathon.title} · Submitted {ist(submission.submittedAt)}</p></div>
-                {verified.has(registration.id) && submission.score !== null ? <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-xs text-emerald-300">Reviewed · {submission.score}/100</span> : <span className="rounded-full border border-gray-700 px-2.5 py-1 text-xs text-gray-400">{registration.hackathon.status==="LIVE"?"Received":registration.hackathon.resultsPublished?"No published score":"Awaiting publication"}</span>}
-                {verified.has(registration.id) && registration.id!==latest?.id && submission.adminFeedback &&
-                  <p className="w-full whitespace-pre-wrap break-words text-sm text-gray-300">Judge feedback · {submission.adminFeedback}</p>}
-                {!!registration.history?.length&&<details className="w-full text-sm"><summary>Previous versions</summary>
-                  <ul>{registration.history.map((item,index)=><li key={index}>{ist(item.submittedAt)}</li>)}</ul></details>}
-                <Link href={`/hackathons/${registration.hackathon.id}`} className="text-sm text-amber-400 hover:text-amber-300">Details</Link>
-              </article>)}</div> : <div className="px-5 py-8 text-center sm:px-6">
+            {submissions.length ? <div>
+              {submissions.slice().sort((a,b)=>Date.parse(b.submission.submittedAt)-Date.parse(a.submission.submittedAt)).map(({registration:r,submission:s})=>{
+                const href = "/hackathons/"+r.hackathon.id;
+                const scored = verified.has(r.id) && s.score!=null;
+                const live = r.hackathon.status==="LIVE";
+                return <article key={s.id}>
+                  <div className="project-stamp" aria-hidden="true" data-tone={scored?0:2}>
+                    <Icon name={scored?"trophy":"layers"} className="size-6"/>
+                  </div>
+                  <div>
+                    <h3><Link href={href}>{s.title}</Link></h3>
+                    <p>{r.hackathon.title} · Submitted <time dateTime={s.submittedAt}>{ist(s.submittedAt)}</time></p>
+                    {scored&&r.id!==latest?.id&&s.adminFeedback&&<p className="whitespace-pre-wrap">Judge feedback · {s.adminFeedback}</p>}
+                    {!!r.history?.length&&<details><summary>Previous versions</summary>
+                      <ul>{r.history.map((item,index)=><li key={index}>{ist(item.submittedAt)}</li>)}</ul></details>}
+                  </div>
+                  <div className="project-action">
+                    <strong>{scored?"Reviewed":live?"Received":r.hackathon.resultsPublished?"No published score":"Awaiting publication"}</strong>
+                    <Link className="text-link" href={scored?"/dashboard/results":live?href+"/submit":href}>
+                      {scored?"Read review":live?"Update project":"View event"} →
+                    </Link>
+                  </div>
+                </article>;
+              })}</div> : <div className="px-5 py-8 text-center sm:px-6">
                 <p className="text-sm text-gray-400">No submissions yet. Your next idea could be the first.</p>
                 <Link href={activeRegistration ? `/hackathons/${activeRegistration.hackathon.id}/submit` : "/hackathons"} className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-amber-400 hover:text-amber-300">{activeRegistration ? "Start a submission" : "Browse hackathons"}<Icon name="arrow" className="h-4 w-4" /></Link>
               </div>}
