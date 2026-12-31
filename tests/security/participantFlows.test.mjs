@@ -30,6 +30,7 @@ const { resolveDashboard } = await import("../../lib/auth.ts");
 const { reconcileOrder, reconcilePayments } = await import("../../lib/reconcilePayments.ts");
 const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
 const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
+const { recordAlert, readAlerts } = await import("../../lib/alerts.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -472,4 +473,24 @@ test("INR 1 test checkout losing the last seat refunds once through a signed pro
   assert.deepEqual(calls.filter(c => c.method === "PATCH").map(c => c.body.status),
     ["REFUND_REQUIRED", "REFUNDING", "REFUNDED"]);
   assert.deepEqual(calls.filter(c => c.path.endsWith("/refund")).map(c => c.body.amount), [100]);
+});
+
+test("alerts aggregate failures without identities and send one notification at the threshold", async t => {
+  Object.assign(process.env, { SUPABASE_URL: "https://mock.invalid", SUPABASE_SERVICE_ROLE_KEY: "x".repeat(40),
+    RESEND_API_KEY: "mock", ADMIN_EMAIL: "admin@example.test", SECURITY_ALERT_FROM: "alerts@example.test" });
+  let count=0;
+  const emails=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    if (url.startsWith("https://api.resend.com/")) {
+      emails.push(JSON.parse(init.body));
+      return Response.json({});
+    }
+    if (url.includes("rate_limit_counters")) return Response.json([{key:"monitor:login",count}]);
+    assert.equal(JSON.parse(init.body).p_key,"monitor:login");
+    return Response.json(++count);
+  });
+  for (let i=0; i<6; i++) await recordAlert("login");
+  assert.equal(emails.length,1);
+  assert.deepEqual(emails[0].to,["admin@example.test"]);
+  assert.deepEqual(await readAlerts(),["Repeated failed sign-ins (6)"]);
 });

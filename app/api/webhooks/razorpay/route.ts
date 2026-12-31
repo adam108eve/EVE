@@ -1,3 +1,5 @@
+import { alertAdmin } from "@/lib/alerts";
+import { boundedBody, BodyError } from "@/lib/limits";
 import { syncRefund } from "@/lib/reconcilePayments";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
@@ -12,8 +14,9 @@ type RazorpayEvent = {
 };
 
 export async function POST(req: NextRequest) {
-  const rawBody = Buffer.from(await req.arrayBuffer());
-  if (rawBody.length > 1024 * 1024) return NextResponse.json({ error: "Payload too large." }, { status: 413 });
+  let rawBody: Buffer;
+  try { rawBody = await boundedBody(req, 1024 * 1024); }
+  catch (error) { return NextResponse.json({ error: "Invalid payload." }, { status: error instanceof BodyError ? error.status : 400 }); }
 
   const signature = req.headers.get("x-razorpay-signature");
   const eventId = req.headers.get("x-razorpay-event-id");
@@ -35,6 +38,7 @@ export async function POST(req: NextRequest) {
       if (typeof paymentId !== "string" || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
         return NextResponse.json({ error: "Invalid refund event" }, { status: 400 });
       }
+      if (event.event === "refund.failed") alertAdmin("refund");
       await syncRefund(paymentId);
     }
 
@@ -56,6 +60,7 @@ export async function POST(req: NextRequest) {
         }
       } else {
         // Never acknowledge an untracked capture. Retry if the insert was delayed.
+        alertAdmin("payment");
         console.error("Captured payment has no matching EVE order. Reconcile the provider ledger.");
         return NextResponse.json({ error: "Order reconciliation pending" }, { status: 503 });
       }
@@ -68,8 +73,8 @@ export async function POST(req: NextRequest) {
       throw error;
     }
     return NextResponse.json({ received: true });
-  } catch (error) {
-    console.error("Could not process Razorpay webhook.", error);
+  } catch {
+    alertAdmin("payment");
     return NextResponse.json({ error: "Could not process webhook." }, { status: 500 });
   }
 }

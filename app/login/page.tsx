@@ -92,6 +92,7 @@ function LoginForm() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </button>
+            <Link className="block text-center text-sm text-amber-400" href="/recover">Forgot password?</Link>
           </form>
 
           <p className="text-center text-gray-400 text-sm mt-6">

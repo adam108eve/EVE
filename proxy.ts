@@ -1,3 +1,4 @@
+import { policy } from "@/lib/policy";
 import { decodeJwt } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAuthErrorStatus, refreshSupabaseSession } from "@/lib/supabase-auth";
@@ -25,6 +26,16 @@ export async function proxy(req: NextRequest) {
 
   const accessToken = req.cookies.get("session")?.value;
   const refreshToken = req.cookies.get("refresh_token")?.value;
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const csp = policy(nonce);
+  function forward() {
+    const headers = new Headers(req.headers);
+    headers.set("Content-Security-Policy", csp);
+    headers.set("x-nonce", nonce);
+    const result = NextResponse.next({ request: { headers } });
+    result.headers.set("Content-Security-Policy", csp);
+    return result;
+  }
   let response: NextResponse;
 
   if (refreshToken) {
@@ -43,22 +54,22 @@ export async function proxy(req: NextRequest) {
         if (!session.access_token || !session.refresh_token) throw new Error("Supabase Auth returned an incomplete session.");
         req.cookies.set("session", session.access_token);
         req.cookies.set("refresh_token", session.refresh_token);
-        response = NextResponse.next({ request: { headers: req.headers } });
+        response = forward();
         response.cookies.set("session", session.access_token, sessionCookieOptions(session.expires_in ?? 3600));
         response.cookies.set("refresh_token", session.refresh_token, sessionCookieOptions(60 * 60 * 24 * 30));
       } catch (error) {
         const status = getSupabaseAuthErrorStatus(error);
-        response = NextResponse.next();
+        response = forward();
         if (status && status < 500) {
           response.cookies.set("session", "", sessionCookieOptions(0));
           response.cookies.set("refresh_token", "", sessionCookieOptions(0));
         }
       }
     } else {
-      response = NextResponse.next();
+      response = forward();
     }
   } else {
-    response = NextResponse.next();
+    response = forward();
   }
 
   const protectedPage = pathname.startsWith("/admin") || pathname.startsWith("/dashboard") ||

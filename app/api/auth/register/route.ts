@@ -1,3 +1,5 @@
+import { alertAdmin } from "@/lib/alerts";
+import { clientIp } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
 import { setSessionCookies } from "@/lib/auth";
@@ -10,10 +12,11 @@ type NewUser = { id: string; name: string; email: string; role: "USER" };
 export async function POST(req: NextRequest) {
   let stage = "rate_limit";
   try {
-    const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
+    const ip = clientIp(req.headers);
     const testing = testSignupsEnabled();
     const windowSeconds = testing ? 60 : 3600;
     const { allowed } = await rateLimit(`register:${testing ? "test:" : ""}${ip}`, testing ? 30 : 10, windowSeconds * 1000);
+    if (!allowed) alertAdmin("blocked");
     if (!allowed) return NextResponse.json({
       error: testing ? "Too many signups at once. Try again in a minute." : "Too many signup attempts. Try again in an hour.",
     }, { status: 429, headers: { "Retry-After": String(windowSeconds) } });
@@ -75,6 +78,7 @@ export async function POST(req: NextRequest) {
     if (stage === "auth_signup" && ["weak_password", "email_address_invalid", "validation_failed"].includes(code)) {
       return NextResponse.json({ error: code === "weak_password" ? "Please use a stronger password." : "Check your email address and password." }, { status: 400 });
     }
+    alertAdmin("auth");
     // An ambiguous insert failure may already have committed. Login can finish the profile.
     return NextResponse.json({ error: stage === "profile_insert"
       ? "Could not finish your profile. Try signing in to continue."

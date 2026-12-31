@@ -1,3 +1,4 @@
+import { readAlerts } from "@/lib/alerts";
 import { Suspense } from "react";
 import { siteId } from "@/lib/platformStore";
 import { eventStatus } from "@/lib/hackathonTiming";
@@ -24,6 +25,7 @@ export default async function AdminDashboard() {
             Platform settings
           </Link>
         </div>
+        <Suspense fallback={null}><Alerts /></Suspense>
         <Suspense fallback={<p role="status" className="py-6 text-gray-400">Loading event statistics…</p>}>
           <AdminOverview />
         </Suspense>
@@ -120,4 +122,13 @@ async function AdminOverview() {
         </div>
     </>
   );
+}
+
+async function Alerts() {
+  const messages = await readAlerts().catch(() => ["Monitoring unavailable"]);
+  if (!messages.length) return null;
+  return <aside role="status" className="mb-5 rounded-xl bg-amber-500/10 p-4 text-amber-300">
+    <strong>Alerts in the last 24 hours</strong>
+    <ul>{messages.map(item => <li key={item}>{item}</li>)}</ul>
+  </aside>;
 }

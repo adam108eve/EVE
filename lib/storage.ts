@@ -1,3 +1,4 @@
+import { boundedBody } from "./limits";
 import { createHash, randomUUID } from "node:crypto";
 import { ZIP_LIMIT as MAX_SIZE } from "./submissionUpload";
 import path from "node:path";
@@ -42,7 +43,7 @@ export async function signStagedUpload(registrationId: string) {
   const uploadId = randomUUID();
   const key = stagedKey(registrationId, uploadId);
   const endpoint = objectUrl(key).replace("/storage/v1/object/", "/storage/v1/object/upload/sign/");
-  const response = await fetch(endpoint, {
+  const response = await fetch(endpoint, { signal: AbortSignal.timeout(30000), redirect: "error",
     method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
     body: "{}", cache: "no-store",
   });
@@ -69,7 +70,7 @@ export async function uploadFile(
   const ext = path.extname(originalName).toLowerCase();
   const safeName = `${nanoid(12)}_${Date.now()}${ext}`;
   const key = `${hackathonId}/${safeName}`;
-  const response = await fetch(objectUrl(key), {
+  const response = await fetch(objectUrl(key), { signal: AbortSignal.timeout(30000), redirect: "error",
     method: "POST",
     headers: {
       ...authHeaders(),
@@ -91,7 +92,7 @@ export async function deleteFile(relativePath: string): Promise<void> {
   try {
     if (relativePath.startsWith("supabase:")) {
       const key = relativePath.slice("supabase:".length);
-      const response = await fetch(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(supabaseBucket)}`, {
+      const response = await fetch(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(supabaseBucket)}`, { signal: AbortSignal.timeout(30000), redirect: "error",
         method: "DELETE",
         headers: { ...authHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ prefixes: [key] }),
@@ -104,7 +105,7 @@ export async function deleteFile(relativePath: string): Promise<void> {
     // Read and delete objects created before the move while AWS credentials are still configured.
     if (relativePath.startsWith("s3:") && legacyAwsBucket && process.env.AWS_REGION) {
       const s3 = new S3Client({ region: process.env.AWS_REGION });
-      await s3.send(new DeleteObjectCommand({ Bucket: legacyAwsBucket, Key: relativePath.slice(3) }));
+      await s3.send(new DeleteObjectCommand({ Bucket: legacyAwsBucket, Key: relativePath.slice(3) }), { abortSignal: AbortSignal.timeout(30000) });
       return;
     }
     if (!relativePath.startsWith("s3:")) await fs.unlink(resolveLocalStoragePath(relativePath));
@@ -116,16 +117,16 @@ export async function deleteFile(relativePath: string): Promise<void> {
 export async function getFileBuffer(relativePath: string): Promise<Buffer> {
   if (relativePath.startsWith("supabase:")) {
     const key = relativePath.slice("supabase:".length);
-    const response = await fetch(objectUrl(key), { headers: authHeaders(), cache: "no-store" });
+    const response = await fetch(objectUrl(key), { signal: AbortSignal.timeout(30000), redirect: "error", headers: authHeaders(), cache: "no-store" });
     if (!response.ok) throw new Error("Could not retrieve the submission file.");
-    return Buffer.from(await response.arrayBuffer());
+    return boundedBody(response, MAX_SIZE, 30000);
   }
   if (relativePath.startsWith("s3:")) {
     if (!legacyAwsBucket || !process.env.AWS_REGION) throw new Error("Legacy S3 configuration is not available.");
     const s3 = new S3Client({ region: process.env.AWS_REGION });
-    const response = await s3.send(new GetObjectCommand({ Bucket: legacyAwsBucket, Key: relativePath.slice(3) }));
+    const response = await s3.send(new GetObjectCommand({ Bucket: legacyAwsBucket, Key: relativePath.slice(3) }), { abortSignal: AbortSignal.timeout(30000) });
     if (!response.Body) throw new Error("S3 returned an empty object.");
-    return Buffer.from(await response.Body.transformToByteArray());
+    return boundedBody(new Response(response.Body.transformToWebStream() as ReadableStream<Uint8Array>), MAX_SIZE, 30000);
   }
   return fs.readFile(resolveLocalStoragePath(relativePath));
 }

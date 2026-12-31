@@ -1,3 +1,5 @@
+import { alertAdmin } from "@/lib/alerts";
+import { clientIp } from "@/lib/limits";
 import { testOrder, ORDER_TTL } from "@/lib/registrationPayments";
 import { registrationClosed } from "@/lib/hackathonTiming";
 import { randomUUID } from "node:crypto";
@@ -13,8 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
-  const forwarded = req.headers.get("x-real-ip");
-  const ip = forwarded && forwarded.length <= 128 ? forwarded : "unknown-client";
+  const ip = clientIp(req.headers);
   const [{ allowed: ipAllowed }, { allowed: userAllowed }] = await Promise.all([
     rateLimit(`payment-order:ip:${ip}`, 10, 60 * 60 * 1000),
     rateLimit(`payment-order:user:${session.sub}`, 5, 60 * 60 * 1000),
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ keyId: config.keyId, orderId: order.id, amountPaise: hackathon.registrationFeePaise, currency: "INR", hackathonTitle: hackathon.title });
   } catch (error) {
     if (error instanceof Error && error.message === "Razorpay is not configured.") return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
+    alertAdmin("payment");
     console.error(error);
     return NextResponse.json({ error: "Could not start payment." }, { status: 500 });
   }

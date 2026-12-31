@@ -31,3 +31,15 @@ On the original Windows account, use PowerShell 7.5+ and an unprivileged Ubuntu 
 The Windows process verifies identity links and file hashes first. Decrypted data crosses a private pipe to local WSL. The verifier starts a temporary PostgreSQL cluster under /dev/shm with TCP disabled and applies the checked-out migrations. It suspends the timestamp trigger only during offline import, restores it in the same transaction, compares every exported field by primary key and runs rollback-only history and payment tests. A successful run removes the temporary cluster. No production database connection is needed for verification. This checks database recovery and attachment contents, without provisioning hosted Auth users or uploading objects.
 
 If PostgreSQL 16 is extracted from trusted Ubuntu packages instead of installed on PATH, supply -PostgresRoot with the absolute Linux path containing usr/lib/postgresql/16/bin and usr/lib/x86_64-linux-gnu. Use only a private directory controlled by the local operator.
+
+## Daily encrypted copies
+
+Run scripts/daily-backup.ps1 from the trusted Windows project directory with the same user profile. Keep EVE_STAGING_KEY in the ignored local .env only. Use a separate staging secret. The uploader checks bucket privacy, uploads 4 MiB encrypted chunks to EVE-Staging, downloads them and compares the ciphertext before pruning matching remote objects older than 14 days. Review %LOCALAPPDATA%/EVE/Recovery/daily-status.log for both success entries each day. The scheduled task needs the Windows user logged in and a working PowerShell 7.5+ path. Update installed script copies after reviewed changes.
+
+To retrieve a backup into an empty recovery directory, run node scripts/offsite.mjs fetch PATH with the original eve-TIMESTAMP.dpapi filename. Verify it with the restore drill above. Preserve Windows profile recovery material separately. Losing the DPAPI profile can make every remote copy unusable. This archive excludes passwords, sessions and API keys. Recreate missing Auth identities only after verifying ownership and reconcile their IDs under administrator supervision. Never grant administrator access based on an email match.
+
+## Authentication and monitoring
+
+Allow https://eve-snowy.vercel.app/recover in Supabase Auth redirects. Open the latest link in the requesting browser. Configure a verified SMTP sender for public users and test delivery before launch. Test identities remain restricted to testing.
+
+The admin panel displays active 24-hour counters. Five failed logins or one rate-limit, auth service, payment or refund incident triggers a log entry. For email delivery configure ADMIN_EMAIL, SECURITY_ALERT_FROM and RESEND_API_KEY in Vercel Production and redeploy. Review Vercel logs for delivery failures. The sender must be verified in Resend.
