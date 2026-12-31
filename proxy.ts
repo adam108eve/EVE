@@ -16,6 +16,16 @@ function sessionCookieOptions(maxAge: number) {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  // Use the existing exact Supabase redirect without adding a new trusted destination.
+  const code = req.nextUrl.searchParams.get("code");
+  if (pathname === "/login" && req.method === "GET" && code && /^[\w-]{20,256}$/.test(code)) {
+    const destination = new URL("/recover", req.url);
+    destination.searchParams.set("code", code);
+    const redirect = NextResponse.redirect(destination);
+    redirect.headers.set("Cache-Control", "no-store");
+    redirect.headers.set("Referrer-Policy", "no-referrer");
+    return redirect;
+  }
   const razorpayWebhook = pathname === "/api/webhooks/razorpay";
   if (pathname.startsWith("/api/") && !razorpayWebhook && !isSameOriginRequest(req.method, req.headers.get("origin"), req.url)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, {
@@ -34,6 +44,10 @@ export async function proxy(req: NextRequest) {
     headers.set("x-nonce", nonce);
     const result = NextResponse.next({ request: { headers } });
     result.headers.set("Content-Security-Policy", csp);
+    if (pathname === "/recover") {
+      result.headers.set("Referrer-Policy", "no-referrer");
+      result.headers.set("Cache-Control", "no-store");
+    }
     return result;
   }
   let response: NextResponse;

@@ -40,6 +40,6 @@ To retrieve a backup into an empty recovery directory, run node scripts/offsite.
 
 ## Authentication and monitoring
 
-Allow https://eve-snowy.vercel.app/recover in Supabase Auth redirects. Open the latest link in the requesting browser. Configure a verified SMTP sender for public users and test delivery before launch. Test identities remain restricted to testing.
+Keep the exact https://eve-snowy.vercel.app/login redirect in Supabase Auth. EVE forwards the one-time code to /recover. Open the latest link in the requesting browser. Configure a verified SMTP sender for public users and test delivery before launch. Test identities remain restricted to testing.
 
 The admin panel displays active 24-hour counters. Five failed logins or one rate-limit, auth service, payment or refund incident triggers a log entry. For email delivery configure ADMIN_EMAIL, SECURITY_ALERT_FROM and RESEND_API_KEY in Vercel Production and redeploy. Review Vercel logs for delivery failures. The sender must be verified in Resend.

@@ -44,7 +44,7 @@ test("recovery exchanges PKCE server-side and signs out after password change", 
   });
   await requestRecovery("example@example.test","challenge");
   await changeRecoveredPassword("code","verifier","example-password");
-  assert.equal(new URL(calls[0][0]).searchParams.get("redirect_to"),"https://eve-snowy.vercel.app/recover");
+  assert.equal(new URL(calls[0][0]).searchParams.get("redirect_to"),"https://eve-snowy.vercel.app/login");
   assert.equal(JSON.parse(calls[0][1].body).code_challenge_method,"s256");
   assert.equal(JSON.parse(calls[1][1].body).code_verifier,"verifier");
   assert.equal(calls[2][1].method,"PUT");
@@ -75,4 +75,13 @@ test("encrypted copy checks bucket privacy, round trip and scoped retention", as
   assert.deepEqual(await offsite(env,name,undefined,request),bytes);
   objects.set([...objects.keys()][0],Buffer.from("bad"));
   await assert.rejects(offsite(env,name,undefined,request),/verification/);
+});
+
+test("login callback forwards only the one-time code to local recovery", async () => {
+  const { proxy } = await import("../../proxy.ts");
+  const { NextRequest } = await import("next/server");
+  const code="sample-recovery-code-123";
+  const res=await proxy(new NextRequest("https://example.test/login?code="+code+"&redirect=https://foreign.test"));
+  assert.equal(res.headers.get("location"),"https://example.test/recover?code="+code);
+  assert.equal(res.headers.get("cache-control"),"no-store");
 });

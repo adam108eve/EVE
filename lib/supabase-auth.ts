@@ -139,7 +139,7 @@ export function getSupabaseAuthErrorStatus(error: unknown) {
 }
 
 export async function requestRecovery(email: string, challenge: string) {
-  const redirect = encodeURIComponent("https://eve-snowy.vercel.app/recover");
+  const redirect = encodeURIComponent("https://eve-snowy.vercel.app/login");
   await authRequest("recover?redirect_to=" + redirect, config().anonKey, {
     email, code_challenge: challenge, code_challenge_method: "s256",
   });
