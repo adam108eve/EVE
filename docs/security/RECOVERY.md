@@ -19,3 +19,15 @@ For an actual restore, freeze writes, preserve the damaged source and restore in
 ## Payment incidents
 
 Investigate reconciliation error, review and backlog counts in Vercel logs. Match captures to Razorpay orders in test mode. A missing order returns 503 so delivery can retry. Check the receipt and owner before any manual correction. Do not blindly replay a refund. Reconciliation reads the payment and refunds before retrying and uses the original idempotency key. Resolve failed or partial refunds in the provider dashboard before reconciling again.
+
+## Verifying an encrypted application snapshot
+
+On the original Windows account, use PowerShell 7.5+ and an unprivileged Ubuntu WSL user with Python 3.11+ and PostgreSQL 16 binaries on the login PATH. Run the command below from a trusted checkout. Replace the filename with a format 2 snapshot.
+
+```powershell
+./scripts/backup-eve.ps1 -VerifyPath "$env:LOCALAPPDATA/EVE/Recovery/eve-TIMESTAMP.dpapi" -RestoreDrill
+```
+
+The Windows process verifies identity links and file hashes first. Decrypted data crosses a private pipe to local WSL. The verifier starts a temporary PostgreSQL cluster under /dev/shm with TCP disabled and applies the checked-out migrations. It suspends the timestamp trigger only during offline import, restores it in the same transaction, compares every exported field by primary key and runs rollback-only history and payment tests. A successful run removes the temporary cluster. No production database connection is needed for verification. This checks database recovery and attachment contents, without provisioning hosted Auth users or uploading objects.
+
+If PostgreSQL 16 is extracted from trusted Ubuntu packages instead of installed on PATH, supply -PostgresRoot with the absolute Linux path containing usr/lib/postgresql/16/bin and usr/lib/x86_64-linux-gnu. Use only a private directory controlled by the local operator.

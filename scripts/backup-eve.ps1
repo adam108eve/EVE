@@ -1,6 +1,6 @@
 # Run with PowerShell 7.5+ from a checkout with the EVE .env file and Node 22+.
 # No plaintext files. Decryption requires the same Windows user profile.
-param([string]$VerifyPath, [switch]$Rehearse)
+param([string]$VerifyPath, [switch]$Rehearse, [switch]$RestoreDrill, [string]$PostgresRoot)
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Windows DPAPI is required.' }
 $scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
@@ -62,3 +62,19 @@ try {
   Write-Output 'Legacy snapshot without identity and file coverage.'
 }
 Write-Output "Decryption and references verified for nine application tables."
+
+if ($RestoreDrill) {
+  if ($data.version -ne 2 -or $Rehearse) { throw 'Supply a verified format 2 backup.' }
+  Push-Location $PSScriptRoot
+  try {
+    if ($PostgresRoot) {
+      if ($PostgresRoot -notmatch '^/[a-zA-Z0-9._/-]+$') { throw 'Expected a trusted absolute WSL installation root.' }
+      [Convert]::ToBase64String($decoded) | wsl.exe -d Ubuntu -- /usr/bin/python3 -B verify-restore.py $PostgresRoot
+    } else {
+      [Convert]::ToBase64String($decoded) | wsl.exe -d Ubuntu -- bash -lc 'python3 -B verify-restore.py'
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL restore drill failed.' }
+  } finally {
+    Pop-Location
+  }
+}
