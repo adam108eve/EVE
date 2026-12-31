@@ -1,12 +1,11 @@
 import { parseEnv } from "node:util";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { basename } from "node:path";
 import { createHash } from "node:crypto";
 
 const base = "https://lrwzfqwigfhyazevycao.supabase.co/storage/v1/";
 const bucket = "eve-encrypted-recovery";
-const pattern = /^eve-\d{8}-\d{6}-\d{7}\.dpapi$/;
+const pattern = /^eve-\d{8}-\d{6}-\d{7}\.(?:dpapi|cms)$/;
 const chunkSize = 4 * 1024 * 1024;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -36,10 +35,20 @@ export async function offsite(env, name, bytes, request = fetch) {
       await api(path + "." + i,"POST",bytes.subarray(i*chunkSize,(i+1)*chunkSize));
     await api(path + ".manifest","POST", Buffer.from(JSON.stringify({size:bytes.length,sha:hash(bytes)})));
   }
-  const {size,sha} = await (await api(path + ".manifest")).json();
+  async function bounded(response, limit) {
+    const parts = [];
+    let length = 0;
+    for await (const part of response.body) {
+      length += part.byteLength;
+      if (length > limit) throw new Error("Remote object too large");
+      parts.push(part);
+    }
+    return Buffer.concat(parts);
+  }
+  const {size,sha} = JSON.parse((await bounded(await api(path + ".manifest"),512)).toString());
   if (!Number.isSafeInteger(size) || size < 1 || size > 256*1024*1024) throw new Error("Invalid manifest");
   const parts = [];
-  for (let i=0; i*chunkSize<size; i++) parts.push(Buffer.from(await (await api(path+"."+i)).arrayBuffer()));
+  for (let i=0; i*chunkSize<size; i++) parts.push(await bounded(await api(path+"."+i),Math.min(chunkSize,size-i*chunkSize)));
   const restored = Buffer.concat(parts);
   if (restored.length !== size || hash(restored)!==sha || (bytes && !restored.equals(bytes)))
     throw new Error("Offsite verification failed");
@@ -61,12 +70,22 @@ export async function offsite(env, name, bytes, request = fetch) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [, , mode, file] = process.argv;
-    if (!["save","fetch"].includes(mode)) throw new Error();
+    const [, , mode, name] = process.argv;
+    if (!["save","fetch"].includes(mode) || !pattern.test(name)) throw new Error();
     const env = parseEnv(readFileSync(".env","utf8"));
-    const data = await offsite(env,basename(file),mode === "save" ? readFileSync(file) : undefined);
-    if (mode === "fetch") writeFileSync(file,data,{flag:"wx"});
-    console.log("Encrypted staging copy verified.");
+    // The trusted PowerShell wrapper supplies signed, encrypted CMS over a pipe.
+    // Never accept a path to read or choose a destination for network content.
+    if (mode === "save") {
+      if (!name.endsWith(".cms")) throw new Error();
+      const chunks = [];
+      for await (const chunk of process.stdin) chunks.push(chunk);
+      const bytes = Buffer.from(Buffer.concat(chunks).toString("ascii").trim(), "base64");
+      if (bytes[0] !== 0x30 || !bytes.subarray(0,24).includes(Buffer.from("06092a864886f70d010702","hex"))) throw new Error();
+      await offsite(env,name,bytes);
+    } else {
+      if (process.stdout.isTTY) throw new Error();
+      process.stdout.write((await offsite(env,name)).toString("base64"));
+    }
   } catch {
     console.error("Staging backup failed. Check the separate staging key, bucket privacy and available space.");
     process.exitCode=1;

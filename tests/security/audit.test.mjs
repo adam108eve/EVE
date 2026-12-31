@@ -54,7 +54,7 @@ test("recovery exchanges PKCE server-side and signs out after password change", 
 
 test("encrypted copy checks bucket privacy, round trip and scoped retention", async () => {
   const env={EVE_STAGING_KEY:"sb_secret_"+"mock"};
-  const name="eve-20261220-000000-0000000.dpapi";
+  const name="eve-20261220-000000-0000000.cms";
   const old="eve-20250101-000000-0000000.dpapi.0";
   const objects=new Map();
   let deleted, isPublic=true;

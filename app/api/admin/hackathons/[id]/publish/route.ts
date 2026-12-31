@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne, dbUpdate } from "@/lib/supabase-db";
@@ -28,5 +29,6 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const [hackathon] = await dbUpdate<{ resultsPublished: boolean }>("hackathons", { id: hackathonId }, { resultsPublished: parsed.data.publish, updatedAt: new Date().toISOString() });
   if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
 
+  alertAdmin("admin");
   return NextResponse.json({ resultsPublished: hackathon.resultsPublished });
 }

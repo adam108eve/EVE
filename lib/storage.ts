@@ -1,3 +1,4 @@
+import { alertAdmin } from "./alerts";
 import { boundedBody } from "./limits";
 import { createHash, randomUUID } from "node:crypto";
 import { ZIP_LIMIT as MAX_SIZE } from "./submissionUpload";
@@ -14,6 +15,14 @@ const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabaseBucket = "submissions";
 const legacyAwsBucket = process.env.AWS_BUCKET_NAME;
+
+async function observeStorage<T>(run: () => Promise<T>) {
+  try { return await run(); }
+  catch (error) {
+    alertAdmin("storage");
+    throw error;
+  }
+}
 
 function assertSupabaseStorageConfig() {
   if (!supabaseUrl || !supabaseServiceKey) {
@@ -39,7 +48,11 @@ export function stagedKey(registrationId: string, uploadId: string) {
   return "_staging/" + owner + "/" + uploadId + ".zip";
 }
 
-export async function signStagedUpload(registrationId: string) {
+export function signStagedUpload(registrationId: string) {
+  return observeStorage(() => signStagedUploadInternal(registrationId));
+}
+
+async function signStagedUploadInternal(registrationId: string) {
   const uploadId = randomUUID();
   const key = stagedKey(registrationId, uploadId);
   const endpoint = objectUrl(key).replace("/storage/v1/object/", "/storage/v1/object/upload/sign/");
@@ -60,7 +73,11 @@ export function assertProductionStorageConfig() {
   assertSupabaseStorageConfig();
 }
 
-export async function uploadFile(
+export function uploadFile(hackathonId: string, buffer: Buffer, originalName: string) {
+  return observeStorage(() => uploadFileInternal(hackathonId, buffer, originalName));
+}
+
+async function uploadFileInternal(
   hackathonId: string,
   buffer: Buffer,
   originalName: string
@@ -98,7 +115,7 @@ export async function deleteFile(relativePath: string): Promise<void> {
         body: JSON.stringify({ prefixes: [key] }),
         cache: "no-store",
       });
-      if (!response.ok) console.error("Supabase Storage delete failed:", response.status);
+      if (!response.ok) alertAdmin("storage");
       return;
     }
 
@@ -109,12 +126,16 @@ export async function deleteFile(relativePath: string): Promise<void> {
       return;
     }
     if (!relativePath.startsWith("s3:")) await fs.unlink(resolveLocalStoragePath(relativePath));
-  } catch (error) {
-    console.error("Could not delete superseded submission:", error);
+  } catch {
+    alertAdmin("storage");
   }
 }
 
-export async function getFileBuffer(relativePath: string): Promise<Buffer> {
+export function getFileBuffer(relativePath: string) {
+  return observeStorage(() => getFileBufferInternal(relativePath));
+}
+
+async function getFileBufferInternal(relativePath: string): Promise<Buffer> {
   if (relativePath.startsWith("supabase:")) {
     const key = relativePath.slice("supabase:".length);
     const response = await fetch(objectUrl(key), { signal: AbortSignal.timeout(30000), redirect: "error", headers: authHeaders(), cache: "no-store" });

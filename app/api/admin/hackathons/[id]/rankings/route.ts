@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne, dbRpc, dbSelect } from "@/lib/supabase-db";
@@ -55,6 +56,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
+    alertAdmin("admin");
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error(error);
