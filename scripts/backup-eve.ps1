@@ -1,44 +1,25 @@
-# Run with PowerShell 7 from a checkout with the EVE .env file and Node 22+.
+# Run with PowerShell 7.5+ from a checkout with the EVE .env file and Node 22+.
 # No plaintext files. Decryption requires the same Windows user profile.
 param([string]$VerifyPath, [switch]$Rehearse)
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Windows DPAPI is required.' }
 $scope = [Security.Cryptography.DataProtectionScope]::CurrentUser
 if (-not $VerifyPath) {
+  $module = Join-Path $PSScriptRoot 'recovery.mjs'
   $source = @"
-const fs = require('node:fs');
-const env = require('node:util').parseEnv(fs.readFileSync('.env','utf8'));
-const url = env.SUPABASE_URL;
-const key = env.SUPABASE_SERVICE_ROLE_KEY;
-const tables = ['users','hackathons','registrations','submissions','submission_history','announcements','leaderboard_entries','registration_payment_orders','razorpay_webhook_events'];
-async function snapshot(){
-  if (url !== 'https://khjuentytrxaxrjkeybp.supabase.co' || !key) throw Error();
-  const out = {};
-  for(const table of tables) {
-    const fields = table === 'users' ? 'id,name,email,role,college,authUserId,createdAt' : '*';
-    const order = table === 'razorpay_webhook_events' ? 'eventId' : 'id';
-    const response = await fetch(url+'/rest/v1/'+table+'?select='+fields+'&order='+order+'.asc',{
-      headers:{apikey:key, ...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{}),Prefer:'count=exact'},
-      redirect:'error',signal:AbortSignal.timeout(15000)
-    });
-    if(!response.ok) throw Error();
-    const rows = await response.json();
-    const count = response.headers.get('content-range')?.split('/').pop();
-    if(!Array.isArray(rows) || String(rows.length)!==count) throw Error();
-    out[table]=rows;
-  }
-  return JSON.stringify(out);
-}
-(async()=>{
-  const first=await snapshot();
-  if(first!==await snapshot()) throw Error();
-  process.stdout.write(Buffer.from(first).toString('base64'));
-})().catch(()=>{process.exitCode=1});
+import { pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
+import { readFileSync } from 'node:fs';
+try {
+  const { snapshot } = await import(pathToFileURL(process.argv[2]));
+  const data = await snapshot(parseEnv(readFileSync('.env','utf8')));
+  process.stdout.write(Buffer.from(JSON.stringify(data)).toString('base64'));
+} catch { process.exitCode=1 }
 "@
   if ($Rehearse) {
-    $plain = [Text.Encoding]::UTF8.GetBytes('{"users":[{"id":"fixture","authUserId":"synthetic"}],"hackathons":[],"registrations":[],"submissions":[],"submission_history":[],"announcements":[],"leaderboard_entries":[],"registration_payment_orders":[],"razorpay_webhook_events":[]}')
+    $plain = [Text.Encoding]::UTF8.GetBytes('{"version":2,"identities":[{"id":"synthetic","email":"demo@example.invalid","testOnly":true}],"files":[],"users":[{"id":"fixture","authUserId":"synthetic","email":"demo@example.invalid"}],"hackathons":[],"registrations":[],"submissions":[],"submission_history":[],"announcements":[],"leaderboard_entries":[],"registration_payment_orders":[],"razorpay_webhook_events":[]}')
   } else {
-    $payload = $source | node
+    $payload = $source | node --input-type=module - $module
     if ($LASTEXITCODE -ne 0 -or !$payload) { throw 'Snapshot incomplete or changing. No new backup written.' }
     $plain = [Convert]::FromBase64String($payload)
   }
@@ -65,4 +46,19 @@ foreach ($row in ($data.registrations + $data.registration_payment_orders)) {
 foreach ($row in ($data.submissions + $data.submission_history + $data.leaderboard_entries)) {
   if ($row.registrationId -and $row.registrationId -notin $data.registrations.id) { throw 'Broken registration reference.' }
 }
-Write-Output "Decryption and references verified for $($data.Count) tables."
+if ($data.Contains('version')) {
+  $verify = @"
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+try {
+  const { verify } = await import(pathToFileURL(process.argv[1]));
+  verify(JSON.parse(Buffer.from(readFileSync(0,'utf8').trim(),'base64').toString('utf8')));
+} catch { process.exitCode=1 }
+"@
+  [Convert]::ToBase64String($decoded) | node --input-type=module -e $verify (Join-Path $PSScriptRoot 'recovery.mjs')
+  if ($LASTEXITCODE -ne 0) { throw 'Identity or attachment verification failed.' }
+  Write-Output "Verified $($data.identities.Count) identity mappings and $($data.files.Count) private files."
+} else {
+  Write-Output 'Legacy snapshot without identity and file coverage.'
+}
+Write-Output "Decryption and references verified for nine application tables."

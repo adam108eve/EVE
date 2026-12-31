@@ -437,3 +437,39 @@ test("scheduled reconciliation reports provider errors and rotates the unresolve
   assert.equal(calls[1].query.get("paymentMode"), "eq.test");
   assert.ok(!calls.some(c=>c.method==="POST"));
 });
+
+test("INR 1 test checkout losing the last seat refunds once through a signed processed webhook", async t => {
+  const orderRow = { ...oldOrder, amountPaise: 100 };
+  const paid = { ...captured, amount: 100 };
+  const processing = { ...orderRow, paymentId: paid.id, status: "REFUNDING" };
+  const processed = { ...refund, amount: 100 };
+  const events = "/rest/v1/razorpay_webhook_events";
+  const calls = paymentSetup(t, [
+    ["/rest/v1/users", [profile]], [ledger, [orderRow]], ["/v1/payments/pay_example", paid],
+    [ledger, [orderRow]], ["/rest/v1/rpc/complete_paid_registration", { ok: false, error: "FULL_REFUND_REQUIRED" }],
+    [ledger, [orderRow]], [ledger, [{ ...processing, status: "REFUND_REQUIRED" }]],
+    ["/v1/payments/pay_example/refund", { ...processed, status: "pending" }], [ledger, [processing]],
+    [events, []], [ledger, [processing]],
+    ["/v1/payments/pay_example", { ...paid, status: "refunded", refund_status: "full", amount_refunded: 100 }],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [processed] }],
+    [ledger, [{ ...processing, status: "REFUNDED" }]], [events, [{ eventId: "refund-test" }]],
+    [events, [{ eventId: "refund-test" }]],
+  ]);
+  const req = authenticated();
+  req.json = async () => ({
+    razorpay_order_id: paid.order_id, razorpay_payment_id: paid.id,
+    razorpay_signature: signature(paid.order_id + "|" + paid.id, process.env.RAZORPAY_KEY_SECRET),
+  });
+  const response = await verify(req, params);
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /refund has been initiated/i);
+  const body = JSON.stringify({ event: "refund.processed", payload: { refund: { entity: processed } } });
+  const deliver = () => webhook(new Request("https://app.invalid/", { method: "POST", body, headers: {
+    "x-razorpay-event-id": "refund-test", "x-razorpay-signature": signature(body, process.env.RAZORPAY_WEBHOOK_SECRET),
+  } }));
+  assert.equal((await deliver()).status, 200);
+  assert.equal((await (await deliver()).json()).duplicate, true);
+  assert.deepEqual(calls.filter(c => c.method === "PATCH").map(c => c.body.status),
+    ["REFUND_REQUIRED", "REFUNDING", "REFUNDED"]);
+  assert.deepEqual(calls.filter(c => c.path.endsWith("/refund")).map(c => c.body.amount), [100]);
+});
