@@ -30,6 +30,7 @@ const { resolveDashboard } = await import("../../lib/auth.ts");
 const { reconcileOrder, reconcilePayments } = await import("../../lib/reconcilePayments.ts");
 const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
 const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
+const { POST: rehearsal } = await import("../../app/api/admin/refund-rehearsal/route.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -472,4 +473,14 @@ test("INR 1 test checkout losing the last seat refunds once through a signed pro
   assert.deepEqual(calls.filter(c => c.method === "PATCH").map(c => c.body.status),
     ["REFUND_REQUIRED", "REFUNDING", "REFUNDED"]);
   assert.deepEqual(calls.filter(c => c.path.endsWith("/refund")).map(c => c.body.amount), [100]);
+});
+
+test("rehearsal denies participants",async t=>{
+  paymentSetup(t,[["/rest/v1/users",[profile]]]);
+  assert.equal((await rehearsal(authenticated())).status,403);
+});
+test("rehearsal denies live mode even for admins",async t=>{
+  mockProvider(t,[adminRow],{id:user.id,email});
+  process.env.RAZORPAY_KEY_ID="rzp_live_example";
+  assert.equal((await rehearsal(authenticated())).status,403);
 });
