@@ -1,107 +1,35 @@
-import { publicPlatform } from "@/lib/platformStore";
-import { prizeFor, rupees } from "@/lib/platform";
-import { dbOne, dbSelect } from "@/lib/supabase-db";
-import type { LeaderboardRow } from "@/lib/db-types";
 import { getSession } from "@/lib/auth";
-import { notFound } from "next/navigation";
+import { dbOne } from "@/lib/supabase-db";
+import { rupees } from "@/lib/platform";
+import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 
-type Props = { params: Promise<{ id: string }> };
-
-export default async function LeaderboardPage({ params }: Props) {
+export default async function PrivateResult({ params }: { params: Promise<{ id: string }> }) {
+  const session = await getSession();
+  if (!session) redirect("/login");
   const { id } = await params;
-  const [session, hackathon] = await Promise.all([
-    getSession(),
-    dbOne<{ title: string; resultsPublished: boolean }>("hackathons", { id }, "title,resultsPublished"),
-  ]);
-  if (!hackathon) notFound();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) notFound();
+  if (session.role === "ADMIN") redirect("/admin/hackathons/" + id);
 
+  const registration = await dbOne<{ id: string; event: {title: string; resultsPublished: boolean} }>(
+    "registrations", { userId: session.sub, hackathonId: id }, "id,event:hackathons(title,resultsPublished)");
+  if (!registration?.event) notFound();
+  const result = registration.event.resultsPublished
+    ? await dbOne<{ score: number; prizePaise: number | null }>("leaderboard_entries",
+        { hackathonId: id, registrationId: registration.id, isPlaceholder: false }, "score,prizePaise")
+    : null;
 
-  if (!hackathon.resultsPublished) {
-    return (
-      <div className="flex flex-col">
-        <main className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-white">Results Not Published</h1>
-            <p className="text-gray-400 mt-2">Check back once the admin publishes the results.</p>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  const [{ site }, entries, registration] = await Promise.all([
-    publicPlatform(),
-    dbSelect<LeaderboardRow>("leaderboard_entries", { hackathonId: `eq.${id}`, order: "rank.asc" }),
-    session ? dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId: id }, "id") : null,
-  ]);
-  const prize = prizeFor(site, id);
-  const ownRegistrationId = registration?.id ?? null;
-
-  return (
-    <div className="flex flex-col">
-
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold text-white">{hackathon.title}</h1>
-          <p className="text-gray-400 mt-1">Final Leaderboard</p>
-        </div>
-
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
-          <div className="grid grid-cols-12 text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3 bg-gray-800/50 border-b border-gray-800">
-            <span className="col-span-2">Rank</span>
-            <span className="col-span-7">Name</span>
-            <span className="col-span-3 text-right">Score</span>
-          </div>
-
-          <div className="divide-y divide-gray-800/50 max-h-[600px] overflow-y-auto">
-            {entries.length === 0 ? (
-              <div className="px-6 py-12 text-center text-gray-500">
-                Leaderboard is empty.
-              </div>
-            ) : (
-              entries.map((entry) => {
-                const isOwn = ownRegistrationId && entry.registrationId === ownRegistrationId;
-                return (
-                  <div
-                    key={entry.id}
-                    className={`grid grid-cols-12 px-6 py-3.5 items-center transition-colors ${
-                      isOwn
-                        ? "bg-amber-500/10 border-l-2 border-amber-500"
-                        : "hover:bg-gray-800/30"
-                    }`}
-                  >
-                    <span className={`col-span-2 font-bold text-sm ${
-                      entry.rank === 1 ? "text-amber-400" :
-                      entry.rank === 2 ? "text-gray-300" :
-                      entry.rank === 3 ? "text-orange-300" :
-                      "text-gray-500"
-                    }`}>
-                      #{entry.rank}
-                    </span>
-                    <span className={`col-span-7 font-medium ${isOwn ? "text-amber-300" : "text-white"}`}>
-                      {entry.displayName}
-                      {entry.isPlaceholder || !entry.registrationId
-                        ? <span className="ml-2 text-xs text-gray-400">Simulated</span>
-                        : <span className="ml-2 text-xs text-amber-400">
-                            {prize.amounts[entry.rank - 1] ? rupees(prize.amounts[entry.rank - 1]) : ""}
-                            {entry.rank === 1 && prize.reward ? " " + prize.reward : ""}
-                          </span>}
-                      {isOwn && <span className="ml-2 text-xs text-amber-400 font-normal">(You)</span>}
-                    </span>
-                    <span className={`col-span-3 text-right font-semibold ${isOwn ? "text-amber-300" : "text-gray-300"}`}>
-                      {entry.score.toFixed(2)}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        <p className="text-center text-gray-600 text-xs mt-4">
-          Showing {entries.length} entries
-        </p>
-      </main>
-    </div>
-  );
+  return <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl px-5 py-12">
+    <Link className="text-sm text-amber-300" href={"/hackathons/" + id}>← Back to event</Link>
+    <h1 className="mt-5 text-3xl font-semibold">{registration.event.title}</h1>
+    <section className="mt-6 space-y-4 rounded-2xl border border-gray-800 bg-gray-900 p-6">
+      <h2 className="text-lg font-semibold">Your private result</h2>
+      {result?.prizePaise != null ? <>
+        <p className="text-3xl font-semibold">{result.score} / 100</p>
+        <p className="text-amber-300">{result.prizePaise > 0 ? "Test prize " + rupees(result.prizePaise / 100) : "No prize awarded"}</p>
+        <p className="text-sm text-gray-400">Test prizes have no cash value.</p>
+      </> : <p>{registration.event.resultsPublished ? "No verified result available." : "Results have not been published yet."}</p>}
+      <Link href="/dashboard/results" className="text-link">All results and certificates</Link>
+    </section>
+  </main>;
 }

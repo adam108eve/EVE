@@ -20,16 +20,16 @@ export const platformSchema = z.object({
 
 export type Platform = z.infer<typeof platformSchema>;
 const highlights = [
-  { number: "01", title: "Find your league", desc: "Browse upcoming and live events, and register for a problem worth solving." },
+  { number: "01", title: "Choose a challenge", desc: "Browse upcoming and live events, and register for a problem worth solving." },
   { number: "02", title: "Build and submit", desc: "Work on your project, and send in your final build." },
-  { number: "03", title: "See where you stand", desc: "Follow judging, compete and check public results when they are released." },
+  { number: "03", title: "Get your result", desc: "Read your private result and any judge feedback after publication." },
 ];
 
 export const defaults: Platform = {
-  name: "ADAM", label: "Hackathon Platform", headline: "Ideas deserve", accent: "to be built.",
-  intro: "A place to take on real challenges, make something with other people, and put your work in front of judges.",
-  explore: "Explore hackathons", signup: "Create an account", recognition: "The recognition",
-  badge: "Builder distinction", goal: "Build better than the rest", tagline: "Big ideas deserve to be seen.",
+  name: "ADAM", label: "Hackathon Platform", headline: "Build for a", accent: "real challenge.",
+  intro: "Enter a solo hackathon, build working software and submit it for human review. Get your result privately.",
+  explore: "Explore hackathons", signup: "Create an account", recognition: "Recognition",
+  badge: "Builder distinction", goal: "Submit a working project for human review.", tagline: "Ready to enter your first hackathon?",
   footer: "ADAM Hackathon Platform", threshold: 20, certificates: true, notifications: true,
   refresh: 15, highlights, prizes: [],
 };
@@ -42,7 +42,7 @@ export function rupees(n: number) {
   return "₹" + n.toLocaleString("en-IN");
 }
 
-type Entry = { registrationId: string | null; rank: number; score: number; isPlaceholder: boolean };
+type Entry = { registrationId: string | null; rank: number; score: number; isPlaceholder: boolean; place?: number; prizePaise?: number };
 export function awardFor(site: Platform, event: { id: string; resultsPublished: boolean }, id: string, entries: Entry[]) {
   if (!event.resultsPublished) return null;
   const real = entries.filter(e => e.registrationId && !e.isPlaceholder);
@@ -50,6 +50,11 @@ export function awardFor(site: Platform, event: { id: string; resultsPublished: 
   if (!own) return null;
   const beaten = real.filter(e => e.score < own.score).length;
   const percent = real.length > 1 ? Math.floor(100 * beaten / (real.length - 1)) : 0;
+  // Finalized results carry their allocation, independent of mutable homepage settings.
+  if (own.prizePaise !== undefined && own.place !== undefined) {
+    return { rank: own.place, percent, earned: own.prizePaise > 0, amount: own.prizePaise / 100, reward: "" };
+  }
+  // Compatibility for pre-migration records only. Live queries exclude these.
   const prize = prizeFor(site, event.id);
   return { rank: own.rank, percent, earned: percent >= site.threshold,
     amount: prize.amounts[own.rank - 1] ?? 0, reward: own.rank === 1 ? prize.reward : "" };

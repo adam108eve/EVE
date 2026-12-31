@@ -30,7 +30,7 @@ type DashboardProfile = Profile & {
   college: string | null;
   registrations: (Pick<RegistrationRow, "id" | "createdAt"> & {
     hackathon: Pick<HackathonRow, "id" | "title" | "status" | "startAt" | "endAt" | "updatedAt" | "resultsPublished">;
-    submission: Pick<SubmissionRow, "id" | "title" | "score" | "submittedAt"> | null;
+    submission: Pick<SubmissionRow, "id" | "title" | "score" | "adminFeedback" | "submittedAt"> | null;
     history?: { submittedAt: string }[];
   })[];
 };
@@ -60,7 +60,7 @@ export function resolveDashboard(token: string) {
     const load = (history: boolean) => dbSelect<DashboardProfile>("users", {
       select: "id,role,name,email,college,registrations:registrations(id,createdAt," +
         "hackathon:hackathons(id,title,status,startAt,endAt,updatedAt,resultsPublished)," +
-        "submission:submissions(id,title,score,submittedAt)" +
+        "submission:submissions(id,title,score,adminFeedback,submittedAt)" +
         (history ? ",history:submission_history(submittedAt)" : "") + ")",
       authUserId: "eq." + authUserId, "registrations.order": "createdAt.desc", limit: "1",
     });

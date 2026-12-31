@@ -16,3 +16,9 @@ test("rejects protocol-relative and malformed external redirect forms", () => {
   assert.equal(safeRedirectPath("\\\\attacker.example\\collect"), "/dashboard");
   assert.equal(safeRedirectPath("javascript:alert(1)"), "/dashboard");
 });
+
+test("preserves the chosen event and rejects paths that normalize to a network path", () => {
+  assert.equal(safeRedirectPath("/hackathons/example/submit"), "/hackathons/example/submit");
+  assert.equal(safeRedirectPath("/a/..//other.invalid"), "/dashboard");
+  assert.equal(safeRedirectPath("https://internal.invalid//other.invalid"), "/dashboard");
+});

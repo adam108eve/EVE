@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { platformSchema, prizeFor, rupees, type Platform } from "@/lib/platform";
+import { platformSchema, type Platform } from "@/lib/platform";
 
 const fields = {
   name: "Platform name", label: "Homepage label", headline: "Headline", accent: "Highlighted line",
@@ -24,13 +24,9 @@ export default function SettingsEditor({ site, revision, events, selected }: {
   const [eventId, choose] = useState(selected ?? events[0]?.id ?? "");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
-  const prize = prizeFor(draft, eventId);
   function update(change: Partial<Platform>) {
     setMessage("");
     setDraft({ ...draft, ...change });
-  }
-  function changePrize(change: Partial<typeof prize>) {
-    update({ prizes: [...draft.prizes.filter(p => p.eventId !== eventId), { ...prize, ...change }] });
   }
   function textFields(keys: (keyof typeof fields)[]) {
     return <div className="grid gap-4 sm:grid-cols-2">{keys.map(key =>
@@ -62,7 +58,7 @@ export default function SettingsEditor({ site, revision, events, selected }: {
   return <form onSubmit={save} className="space-y-5 text-sm text-gray-300">
     <div className="flex flex-wrap gap-2">{tabs.map((tab, i) =>
       <button type="button" key={tab} aria-pressed={i === active} onClick={() => setActive(i)}
-        className={"rounded-full px-4 py-2 " + (active === i ? "bg-amber-400 text-black" : "bg-gray-800 hover:text-white")}>{tab}</button>)}</div>
+        className={"rounded-lg px-4 py-2 " + (active === i ? "bg-amber-400 text-black" : "bg-gray-800 hover:text-white")}>{tab}</button>)}</div>
     <fieldset disabled={saving} className={card}>
       <h2 className="text-xl text-white">{tabs[active]}</h2>
       {active === 0 && <>
@@ -83,23 +79,14 @@ export default function SettingsEditor({ site, revision, events, selected }: {
       {active === 1 && (eventId ? <>
         <label className="block">Hackathon<select className={input} value={eventId} onChange={e => choose(e.target.value)}>
           {events.map(event => <option key={event.id} value={event.id}>{event.title}</option>)}</select></label>
-        <div className="flex items-center justify-between border-y border-gray-800 py-4">
-          <span>Total prize pool</span><strong className="text-2xl text-amber-400">{rupees(prize.amounts.reduce((a,b) => a+b,0))}</strong>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">{prize.amounts.map((amount,i) =>
-          <label key={i}>Rank {i+1} · INR<input className={input} type="number" min={0} max={10000000} step={1}
-            value={Number.isNaN(amount) ? "" : amount} onChange={e => changePrize({ amounts: prize.amounts.map((n,j) => i === j ? e.target.valueAsNumber : n) })} /></label>)}</div>
-        <label className="block">Additional winner reward (optional)<input className={input} maxLength={120} value={prize.reward}
-          placeholder="Mentorship, equipment or credits" onChange={e => changePrize({ reward: e.target.value })} /></label>
-        <p>Only real participants can earn prizes. Check the first three ranks before publishing results. Saving does not transfer money.</p>
+        <a className="block text-amber-300" href={`/admin/hackathons/${encodeURIComponent(eventId)}/edit`}>Set the test prize pool in event settings →</a>
+        <p>Final awards are locked. This platform does not transfer money.</p>
       </> : <p>Create a hackathon first to configure prizes.</p>)}
       {active === 2 && <>
         {textFields(["recognition","badge","goal","tagline"])}
-        <label className="block">Percentage of other ranked participants to outscore<input className={input} type="number" min={1} max={100} value={draft.threshold || ""}
-          onChange={e => update({ threshold: Number(e.target.value) })} /></label>
         <label className="flex gap-3"><input type="checkbox" checked={draft.certificates} onChange={e => update({ certificates: e.target.checked })} />
           Generate printable achievement certificates</label>
-        <p>Changes apply to all published results, including past events. Equal scores and generated entries do not count as people beaten.</p>
+        <p>This controls certificate access. Published ranks and prize amounts stay fixed.</p>
       </>}
       {active === 3 && <>
         <label className="block">Seconds between updates (5–120)<input className={input} type="number" min={5} max={120} value={draft.refresh || ""}

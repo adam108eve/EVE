@@ -1,3 +1,6 @@
+import TestOrders from "@/components/TestOrders";
+import FilterRows from "@/components/FilterRows";
+import { ist } from "@/lib/eventDisplay";
 import { Suspense } from "react";
 import { siteId } from "@/lib/platformStore";
 import { eventStatus } from "@/lib/hackathonTiming";
@@ -14,11 +17,11 @@ export default async function AdminDashboard() {
   return (
     <div className="flex flex-col">
 
-      <main className="flex-1 max-w-[1440px] mx-auto px-5 sm:px-8 py-7 sm:py-9 w-full">
+      <main id="main" tabIndex={-1} className="flex-1 max-w-[1440px] mx-auto px-5 sm:px-8 py-7 sm:py-9 w-full">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Admin panel</h1>
-            <p className="text-gray-400 text-sm mt-1">Manage hackathons, submissions, and results.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Event operations</h1>
+            <p className="text-gray-400 text-sm mt-1">Manage events, review submissions and publish final results.</p>
           </div>
           <Link href="/admin/settings" className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-800">
             Platform settings
@@ -27,6 +30,7 @@ export default async function AdminDashboard() {
         <Suspense fallback={<p role="status" className="py-6 text-gray-400">Loading event statistics…</p>}>
           <AdminOverview />
         </Suspense>
+        <div className="mt-6"><Suspense fallback={<p role="status">Loading test payments…</p>}><TestOrders admin/></Suspense></div>
       </main>
     </div>
   );
@@ -67,7 +71,7 @@ async function AdminOverview() {
           {hackathons.length === 0 ? (
             <div className="px-6 py-12 text-center text-gray-400">No hackathons yet.</div>
           ) : (
-            <div className="divide-y divide-gray-800">
+            <FilterRows label="Search events" rows={hackathons.map(h=>({text:h.title,state:h.resultsPublished?"Published":h.status}))}>
               {hackathons.map((h) => (
                 <div key={h.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -83,18 +87,18 @@ async function AdminOverview() {
                       )}
                     </div>
                     <p className="text-gray-400 text-xs mt-0.5">
-                      {h._count.registrations}/{h.maxRealParticipants} participants · {new Date(h.startAt).toLocaleDateString()} – {new Date(h.endAt).toLocaleDateString()}
+                      {h._count.registrations}/{h.maxRealParticipants} participants · {ist(h.startAt)} – {ist(h.endAt)}
                     </p>
                     <progress aria-label={h.title + " registration capacity"} value={h._count.registrations}
                       max={h.maxRealParticipants} className="mt-2 block h-1 w-40 max-w-full overflow-hidden rounded-full accent-amber-400" />
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Link href={`/admin/hackathons/${h.id}`} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs px-3 py-1.5 rounded-lg transition-colors">Manage</Link>
-                    <Link href={`/admin/hackathons/${h.id}/edit`} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs px-3 py-1.5 rounded-lg transition-colors">Edit</Link>
+                    {!h.resultsPublished&&<Link href={`/admin/hackathons/${h.id}/edit`} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs px-3 py-1.5 rounded-lg transition-colors">Edit</Link>}
                   </div>
                 </div>
               ))}
-            </div>
+            </FilterRows>
           )}
         </div>
 

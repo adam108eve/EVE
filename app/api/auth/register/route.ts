@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
 import { setSessionCookies } from "@/lib/auth";
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
 
     let body: unknown;
     try {
-      body = await req.json();
+      body = await readJson(req, 8192);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }

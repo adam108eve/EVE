@@ -5,13 +5,17 @@ import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import Icon from "@/components/ArenaIcon";
 import { useBrand } from "@/components/LivePlatform";
+import { CommandMenu, ThemeToggle } from "@/components/Controls";
+import { Brand } from "@/components/UI";
 import LogoutButton from "./dashboard/LogoutButton";
 
 const explore = [
   ["/dashboard", "Dashboard", "home"],
-  ["/dashboard#hackathons", "Your quests", "layers"],
+  ["/dashboard#hackathons", "My hackathons", "layers"],
   ["/dashboard#submissions", "Submissions", "upload"],
-  ["/hackathons", "Hackathons", "trophy"],
+  ["/hackathons", "Discover", "trophy"],
+  ["/dashboard/profile", "My profile", "profile"],
+  ["/dashboard/results", "Results & awards", "check"],
 ] as const;
 const manage = [
   ["/admin", "Admin panel", "grid"],
@@ -54,10 +58,7 @@ export default function Arena({ name, admin, inbox, children }: {
   return <div className="arena min-h-screen lg:flex print:block" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
     <aside className="shrink-0 border-gray-800 bg-gray-900 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[248px] lg:flex-col lg:overflow-y-auto lg:border-r print:hidden">
       <div className="flex h-[60px] shrink-0 items-center justify-between px-5">
-        <Link href="/dashboard" onClick={() => setOpen(false)} className="flex min-w-0 items-center gap-3">
-          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-amber-500 font-bold text-stone-950">{brand.charAt(0).toUpperCase()}</span>
-          <span className="truncate font-semibold tracking-tight text-white">{brand} <span className="px-1 text-gray-500">/</span> Arena</span>
-        </Link>
+        <Brand name={brand}/>
         <button type="button" onClick={() => setOpen(!open)} aria-label="Navigation" aria-expanded={open} aria-controls="arena-nav" className="p-2 lg:hidden"><Icon name="menu" className="size-5" /></button>
       </div>
       <div id="arena-nav" className={(open ? "flex" : "hidden") + " flex-1 flex-col lg:flex"}>
@@ -77,11 +78,11 @@ export default function Arena({ name, admin, inbox, children }: {
       </div>
     </aside>
     <div className="min-w-0 flex-1">
-      <header className="flex h-[60px] items-center gap-3 border-y border-gray-800 px-5 text-sm lg:border-t-0 lg:px-8 print:hidden">
+      <header className="flex h-[60px] items-center gap-2 border-y border-gray-800 px-5 text-sm lg:border-t-0 lg:px-8 print:hidden">
         <Icon name={current[2]} className="size-4 shrink-0 text-amber-400" />
         <span className="min-w-0 truncate text-gray-200">{current[1]}</span>
-        <div className="ml-auto">{inbox}</div>
-        {admin && <Link href={destination} onClick={() => setOpen(false)} className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-gray-700 px-3 py-2 text-amber-300 hover:bg-gray-800">
+        <div className="ml-auto flex items-center"><CommandMenu links={admin ? [...explore,...manage] : explore}/><ThemeToggle/>{inbox}</div>
+        {admin && <Link href={destination} onClick={() => setOpen(false)} className="hidden sm:inline-flex shrink-0 items-center gap-2 rounded-lg border border-gray-700 px-3 py-2 text-amber-300 hover:bg-gray-800">
           {managing ? "Dashboard" : "Admin panel"} <Icon name="arrow" className="size-4" />
         </Link>}
       </header>

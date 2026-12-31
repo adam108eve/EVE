@@ -1,80 +1,20 @@
-import { publicPlatform } from "@/lib/platformStore";
-import { prizeFor, rupees } from "@/lib/platform";
-import { eventStatus } from "@/lib/hackathonTiming";
+import { getSession } from "@/lib/auth";
 import { dbSelect } from "@/lib/supabase-db";
-import type { HackathonRow } from "@/lib/db-types";
-import Link from "next/link";
+import { publicEvents } from "@/lib/publicEvents";
+import { priority } from "@/lib/eventDisplay";
+import { Action, Empty, PageTitle } from "@/components/UI";
+import Discovery from "./Discovery";
+
+export const metadata = { title: "Hackathons" };
 
 export default async function HackathonsPage() {
-  const [{ site }, rows] = await Promise.all([
-    publicPlatform(),
-    dbSelect<HackathonRow & { registrations: Array<{ count: number }> }>("hackathons", {
-      select: "id,title,description,startAt,endAt,status,maxRealParticipants,registrations(count)", order: "startAt.asc",
-    }),
-  ]);
-  const hackathons = rows.map(({ registrations, ...row }) => ({
-    ...row, status: eventStatus(row), _count: { registrations: registrations?.[0]?.count ?? 0 },
-  }));
-
-  return (
-    <div className="flex flex-col">
-
-      <main className="flex-1 max-w-[1440px] mx-auto px-5 sm:px-8 py-7 sm:py-9 w-full">
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Hackathons</h1>
-          <p className="text-gray-400 mt-1 text-sm">Browse all hackathons and register for one.</p>
-        </div>
-
-        {hackathons.length === 0 ? (
-          <div className="text-center py-20">
-            <p className="text-gray-500 text-xl">No hackathons available yet.</p>
-            <p className="text-gray-600 mt-2">Check back soon!</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {hackathons.map((h) => (
-              <Link key={h.id} href={`/hackathons/${h.id}`} className="group">
-                <div className="bg-gray-900 border border-gray-800 group-hover:border-amber-500/50 rounded-2xl p-6 h-full transition-colors">
-                  <div className="flex items-start justify-between mb-4">
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                      h.status === "LIVE"
-                        ? "bg-green-500/20 text-green-400"
-                        : h.status === "UPCOMING"
-                        ? "bg-blue-500/20 text-blue-400"
-                        : "bg-gray-700 text-gray-400"
-                    }`}>
-                      {h.status === "LIVE" ? "LIVE" : h.status === "UPCOMING" ? "UPCOMING" : "ENDED"}
-                    </span>
-                    <span className="text-gray-500 text-xs">
-                      {h._count.registrations}/{h.maxRealParticipants} registered
-                    </span>
-                  </div>
-
-                  <h2 className="text-white font-semibold text-lg mb-2 group-hover:text-amber-300 transition-colors">
-                    {h.title}
-                  </h2>
-                  {prizeFor(site, h.id).amounts.some(Boolean) && <p className="mb-2 text-sm text-amber-300">
-                    {rupees(prizeFor(site, h.id).amounts.reduce((a,b) => a+b,0))} prize pool</p>}
-                  <p className="text-gray-400 text-sm line-clamp-2 mb-4">{h.description}</p>
-
-                  <div className="text-xs text-gray-500 border-t border-gray-800 pt-4">
-                    <div className="flex justify-between">
-                      <span>Start: {new Date(h.startAt).toLocaleDateString()}</span>
-                      <span>End: {new Date(h.endAt).toLocaleDateString()}</span>
-                    </div>
-                  </div>
-
-                  {h._count.registrations >= h.maxRealParticipants && (
-                    <div className="mt-3 bg-red-500/10 border border-red-500/20 text-red-400 text-xs px-3 py-1.5 rounded-lg text-center">
-                      Registrations Full
-                    </div>
-                  )}
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </main>
-    </div>
-  );
+  const [events, viewer] = await Promise.all([publicEvents(),getSession()]);
+  const joined = viewer ? await dbSelect<{hackathonId:string}>("registrations",{
+    userId:"eq."+viewer.sub, select:"hackathonId",
+  }) : [];
+  return <main id="main" tabIndex={-1} className="wrap page">
+    <PageTitle title="Hackathons" subtitle="Compare solo challenges, deadlines and entry terms. All times are in IST."/>
+    {events.length?<Discovery events={events.sort(priority)} joined={joined.map(row=>row.hackathonId)}/>:
+      <Empty title="No hackathons published yet"><p>Check back for the next challenge.</p><Action href="/">Back home</Action></Empty>}
+  </main>;
 }

@@ -11,10 +11,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { id: hackathonId } = await params;
 
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid event." }, { status: 400 });
   const registrations = await dbSelect("registrations", {
     select: "*,user:users(id,name,email,college),submission:submissions(*)",
     hackathonId: `eq.${hackathonId}`, order: "createdAt.asc",
   });
 
-  return NextResponse.json(registrations);
+  return NextResponse.json(registrations, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -32,7 +32,7 @@ export async function completePaidRegistration(payment: CapturedPayment) {
     paymentMode?: string; status: string; paymentId: string | null; amountPaise: number; currency: string;
     event: { status: string; endAt: string };
   }>("registration_payment_orders", { orderId: payment.order_id },
-    "*,event:hackathons(status,endAt)");
+    "*,event:hackathons(status,endAt,isPilot)");
   if (!order || order.amountPaise !== payment.amount || order.currency !== payment.currency) {
     throw new Error("PAYMENT_AMOUNT_MISMATCH");
   }

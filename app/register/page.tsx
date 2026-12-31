@@ -1,12 +1,16 @@
 "use client";
 
+import { Brand } from "@/components/UI";
+import { ThemeToggle } from "@/components/Controls";
 import { useBrand } from "@/components/LivePlatform";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { safeRedirectPath } from "@/lib/safeRedirect";
+import { Suspense, useState } from "react";
+import { useRouter,useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-export default function RegisterPage() {
+function RegisterForm() {
+  const redirect = safeRedirectPath(useSearchParams().get("redirect"));
   const router = useRouter();
   const brand = useBrand();
   const [form, setForm] = useState({ name: "", email: "", password: "", college: "" });
@@ -16,6 +20,7 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setNotice("");
     setLoading(true);
@@ -36,7 +41,7 @@ export default function RegisterPage() {
           setNotice("Check your inbox for a confirmation link. If you already have an account, sign in.");
           return;
         }
-        router.push("/dashboard");
+        router.push(redirect);
         router.refresh();
       }
     } catch {
@@ -47,34 +52,30 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
+    <main id="main" tabIndex={-1} className="auth min-h-screen flex items-center justify-center px-4"><ThemeToggle/>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center">
-              <span className="text-stone-950 font-bold">{brand.charAt(0).toUpperCase()}</span>
-            </div>
-          </Link>
+          <Brand name={brand}/>
           <h1 className="text-3xl font-bold text-white">Create your account</h1>
-          <p className="text-gray-400 mt-2">Join the {brand}</p>
+          <p className="text-gray-400 mt-2">Join {brand} to compete in solo hackathons.</p>
         </div>
 
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8">
+        <div className="panel p-8">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-6 text-sm">
+            <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-6 text-sm">
               {error}
             </div>
           )}
           {notice && (
-            <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-lg px-4 py-3 mb-6 text-sm">
+            <div role="status" className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-lg px-4 py-3 mb-6 text-sm">
               {notice}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Full Name</label>
-              <input
+              <label htmlFor="name" className="block text-sm font-medium text-gray-300 mb-1.5">Full Name</label>
+              <input id="name" autoComplete="name" minLength={2} maxLength={100}
                 type="text"
                 required
                 value={form.name}
@@ -84,8 +85,8 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
-              <input
+              <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
+              <input id="email" autoComplete="email" maxLength={254}
                 type="email"
                 required
                 value={form.email}
@@ -95,11 +96,11 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
-              <input
+              <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
+              <input id="password" autoComplete="new-password"
                 type="password"
                 required
-                minLength={8}
+                minLength={8} maxLength={100}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 className="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
@@ -107,8 +108,8 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">College / Institution <span className="text-gray-500">(optional)</span></label>
-              <input
+              <label htmlFor="organization" className="block text-sm font-medium text-gray-300 mb-1.5">College / Institution <span className="text-gray-500">(optional)</span></label>
+              <input id="organization" autoComplete="organization" maxLength={200}
                 type="text"
                 value={form.college}
                 onChange={(e) => setForm({ ...form, college: e.target.value })}
@@ -128,12 +129,16 @@ export default function RegisterPage() {
 
           <p className="text-center text-gray-400 text-sm mt-6">
             Already have an account?{" "}
-            <Link href="/login" className="text-amber-400 hover:text-amber-300 font-medium">
+            <Link href={"/login?redirect="+encodeURIComponent(redirect)} className="text-amber-400 hover:text-amber-300 font-medium">
               Sign in
             </Link>
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
+}
+
+export default function RegisterPage(){
+  return <Suspense fallback={<p role="status">Loading registration…</p>}><RegisterForm/></Suspense>;
 }

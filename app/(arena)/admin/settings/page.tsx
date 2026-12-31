@@ -12,7 +12,7 @@ export default async function PlatformSettings({ searchParams }: { searchParams:
     loadPlatform(), dbSelect<{ id: string; title: string }>("hackathons", { select: "id,title", order: "startAt.desc" }),
   ]);
   const { event } = await searchParams;
-  return <main className="mx-auto max-w-5xl px-5 py-10">
+  return <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-5 py-10">
     <Link href="/admin" className="text-sm text-amber-400">← Admin panel</Link>
     <h1 className="mb-2 mt-5 text-3xl font-semibold">Platform settings</h1>
     <p className="mb-7 text-gray-400">Publish changes to the whole site. Open pages update on the next refresh cycle.</p>

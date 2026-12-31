@@ -13,6 +13,7 @@ export async function rateLimit(
   windowMs: number
 ): Promise<{ allowed: boolean; remaining: number }> {
   const hashedKey = digestKey(key);
-  const count = Number(await dbRpc<number>("consume_rate_limit", { p_key: hashedKey, p_window_ms: windowMs }));
+  const count = await dbRpc<number>("consume_rate_limit", { p_key: hashedKey, p_window_ms: windowMs });
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error("Rate limit unavailable.");
   return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
 }

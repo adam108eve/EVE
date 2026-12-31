@@ -1,3 +1,4 @@
+import { ist } from "@/lib/eventDisplay";
 import { getSession } from "@/lib/auth";
 import { dbOne } from "@/lib/supabase-db";
 import type { SubmissionRow } from "@/lib/db-types";
@@ -21,7 +22,7 @@ export default async function EvaluatePage({ params }: Props) {
   return (
     <div className="flex flex-col">
 
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
+      <main id="main" tabIndex={-1} className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         <div className="mb-6">
           <Link href={`/admin/hackathons/${hackathonId}`} className="text-gray-500 hover:text-gray-300 text-sm">← Back to Hackathon</Link>
           <h1 className="text-2xl font-bold text-white mt-2">Evaluate Submission</h1>
@@ -37,13 +38,14 @@ export default async function EvaluatePage({ params }: Props) {
             <p className="text-gray-400 mt-2 text-sm whitespace-pre-wrap">{submission.description}</p>
             {submission.repoUrl && (
               <a href={submission.repoUrl} target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline text-sm mt-2 inline-block">
-                🔗 {submission.repoUrl}
+                Repository · {submission.repoUrl}
               </a>
             )}
-            <div className="flex items-center gap-4 mt-3 text-gray-500 text-xs">
+            <div className="flex flex-wrap items-center gap-4 mt-3 text-gray-500 text-xs">
               <span>Size: {(submission.zipSize / 1024 / 1024).toFixed(2)} MB</span>
-              <span>Submitted: {new Date(submission.submittedAt).toLocaleString()}</span>
+              <span>Submitted: {ist(submission.submittedAt)}</span>
             </div>
+            <p className="mt-4 text-sm text-amber-300">Use a witnessed demo. Do not open or run untrusted archives on this device.</p>
             <a
               href={`/api/admin/hackathons/${hackathonId}/submissions/${submission.id}/download`}
               className="inline-block mt-3 bg-green-600 hover:bg-green-500 text-white text-xs px-4 py-2 rounded-lg transition-colors"

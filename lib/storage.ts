@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ZIP_LIMIT as MAX_SIZE } from "./submissionUpload";
 import path from "node:path";
-import { supabaseHeaders } from "./supabase-headers";
+import { assertProductionServiceKey, supabaseHeaders } from "./supabase-headers";
 import fs from "node:fs/promises";
 import { nanoid } from "nanoid";
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -15,6 +15,7 @@ const supabaseBucket = "submissions";
 const legacyAwsBucket = process.env.AWS_BUCKET_NAME;
 
 function assertSupabaseStorageConfig() {
+  assertProductionServiceKey(supabaseServiceKey);
   if (!supabaseUrl || !supabaseServiceKey) {
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for private Supabase Storage.");
   }

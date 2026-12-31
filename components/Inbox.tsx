@@ -26,7 +26,7 @@ export default function Inbox({ userId, items }: { userId: string; items: Notice
       window.dispatchEvent(new Event("inbox-read"));
     } catch { /* Browsers can block access to storage. */ }
   }
-  return <details className="relative z-40 text-sm">
+  return <details onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus()}}} className="relative z-40 text-sm">
     <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg p-2 text-gray-300 hover:bg-gray-800" aria-label={"Notifications, " + count + " unread"}>
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
         <path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4" /></svg>
@@ -36,7 +36,7 @@ export default function Inbox({ userId, items }: { userId: string; items: Notice
       <div className="flex justify-between border-b border-gray-800 px-4 py-3"><strong>Notifications</strong>
         {!!count && <button className="text-amber-400" onClick={mark}>Mark all read</button>}</div>
       {!items.length && <p className="p-5 text-gray-400">No updates yet.</p>}
-      {items.map(item => <Link key={item.key} href={item.href} className="block break-words border-b border-gray-800 p-4 hover:bg-gray-800">
+      {items.map(item => <Link onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")} key={item.key} href={item.href} className="block break-words border-b border-gray-800 p-4 hover:bg-gray-800">
         <p className={read.has(item.key) ? "text-gray-400" : "text-amber-300"}>{item.title}</p>
         <p className="mt-1 whitespace-pre-wrap text-xs text-gray-300">{item.body}</p>
       </Link>)}

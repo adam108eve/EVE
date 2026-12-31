@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert, dbSelect } from "@/lib/supabase-db";
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJson(req);
     const parsed = announcementSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
@@ -35,8 +36,8 @@ export async function POST(req: NextRequest) {
         hackathonId: parsed.data.hackathonId || null,
     });
     return NextResponse.json(announcement, { status: 201 });
-  } catch (error) {
-    console.error(error);
+  } catch {
+    console.error("Request failed at /api/announcements.");
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
 }

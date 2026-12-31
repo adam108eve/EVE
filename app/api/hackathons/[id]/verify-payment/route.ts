@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -19,8 +20,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   try {
     const { id: hackathonId } = await params;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
     let body: unknown;
-    try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid payment response." }, { status: 400 }); }
+    try { body = await readJson(req, 8192); } catch { return NextResponse.json({ error: "Invalid payment response." }, { status: 400 }); }
     const parsed = callbackSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Invalid payment response." }, { status: 400 });
     const callback = parsed.data;
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   } catch (error) {
     if (error instanceof Error && error.message === "Razorpay is not configured.") return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
-    console.error(error);
+    console.error("Request failed at /api/hackathons/[id]/verify-payment.");
     return NextResponse.json({ error: "Could not verify payment." }, { status: 500 });
   }
 }

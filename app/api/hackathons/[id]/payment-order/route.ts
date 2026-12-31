@@ -12,6 +12,7 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (session.role !== "USER") return NextResponse.json({ error: "Participant account required." }, { status: 403 });
 
   const forwarded = req.headers.get("x-real-ip");
   const ip = forwarded && forwarded.length <= 128 ? forwarded : "unknown-client";
@@ -23,8 +24,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   try {
     const { id: hackathonId } = await params;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
     const [hackathon, registration] = await Promise.all([
-      dbOne<{ id: string; title: string; status: string; endAt: string; registrationFeePaise: number; maxRealParticipants: number }>("hackathons", { id: hackathonId }),
+      dbOne<{ id: string; title: string; status: string; endAt: string; registrationFeePaise: number; prizePoolPaise: number; maxRealParticipants: number }>("hackathons", { id: hackathonId }, "id,title,status,endAt,registrationFeePaise,prizePoolPaise,maxRealParticipants,isPilot"),
       dbOne<{ id: string }>("registrations", { userId: session.sub, hackathonId }),
     ]);
     if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
@@ -33,8 +35,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (hackathon.registrationFeePaise < 100) return NextResponse.json({ error: hackathon.registrationFeePaise === 0 ? "This hackathon has free registration." : "Registration fee must be at least 1 rupee. Contact the organizer." }, { status: 400 });
 
     const count = await dbCount("registrations", { hackathonId });
-    if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registrations are full." }, { status: 409 });
+    if (count >= hackathon.maxRealParticipants) return NextResponse.json({ error: "Registration is closed." }, { status: 409 });
 
+    if (!Number.isSafeInteger(hackathon.prizePoolPaise) || hackathon.prizePoolPaise < 100) {
+      return NextResponse.json({ error: "Test prize pool is not configured." }, { status: 409 });
+    }
     const config = getRazorpayConfig();
     const existingAttempts = await dbSelect<{ paymentMode?: string; orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
       select: "*", userId: `eq.${session.sub}`, hackathonId: `eq.${hackathonId}`, status: "eq.CREATED", order: "createdAt.desc", limit: "1",
@@ -60,7 +65,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ keyId: config.keyId, orderId: order.id, amountPaise: hackathon.registrationFeePaise, currency: "INR", hackathonTitle: hackathon.title });
   } catch (error) {
     if (error instanceof Error && error.message === "Razorpay is not configured.") return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
-    console.error(error);
+    console.error("Request failed at /api/hackathons/[id]/payment-order.");
     return NextResponse.json({ error: "Could not start payment." }, { status: 500 });
   }
 }
