@@ -119,15 +119,26 @@
 .project-log>.spread{margin-bottom:10px}
 .project-log h3{font-size:1.27rem}
 .project-stamp{display:grid;place-items:center;width:50px;height:54px;background:var(--selected);border-radius:14px;color:var(--accent)}
-.project-log summary,.activity-fold summary,.scores summary{padding:10px 0;font-size:.87rem;color:var(--copy)}
+.project-log summary,.scores summary{padding:10px 0;font-size:.87rem;color:var(--copy)}
 .project-log details{color:var(--muted);font-size:.85rem}
 .project-action{text-align:right;font-size:.85rem}
 .project-action strong{display:block;color:var(--copy);font-weight:500}
 .project-action .text-link{min-height:34px;font-size:.88rem}
 .studio .scores .eyeline{margin-bottom:12px}
 .studio .scores details{margin-top:14px;border-top:1px solid var(--line)}
-.activity-fold{order:5;overflow:hidden}
-.activity-fold summary{padding:16px 24px}
+.activity-year{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,3fr);align-items:center;gap:24px;padding:22px 24px;margin:-8px 0 28px}
+.activity-year h2{font-size:1.4rem}
+.activity-year p,.activity-year .flex{font-size:.86rem;color:var(--muted)}
+.activity-year .flex{margin-top:14px;font-size:.77rem}
+.activity-year p:first-of-type{color:var(--foreground)}
+/* Start narrow viewports at the most recent week while keeping the grid chronological. */
+.calendar-scroll{direction:rtl;overflow-x:auto;min-width:0;padding:4px 0 8px;scrollbar-width:thin}
+.calendar-scroll>div{min-width:674px;padding-right:24px}
+.studio{container-type:inline-size}
+@container (max-width: 960px){
+ .activity-year{grid-template-columns:minmax(0,1fr);padding:16px;gap:12px;margin:0 0 22px}
+ .activity-year .flex{margin-top:8px}
+}
 @media(max-width:1250px){
  .lookout>div{background:linear-gradient(90deg,#201d22 20%,#201d22ec 40%,transparent 72%)}
  .identity nav a{padding-inline:12px}

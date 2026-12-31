@@ -122,6 +122,22 @@ export default async function DashboardPage() {
       </div></section>:<section id={registrations.length?undefined:"hackathons"} className="lookout"><div><h2>{registrations.length?"Find your next hackathon":"Start with a brief"}</h2>
         <p>Compare deadlines and entry terms, then register. Your submission checklist will be available when the event opens.</p>
         <Action href="/hackathons">Explore hackathons</Action></div></section>}
+      <section className="panel activity-year" aria-labelledby="activity-calendar-heading">
+        <div>
+          <h2 id="activity-calendar-heading">Activity calendar</h2>
+          <p>{contributionCountInYear} {contributionCountInYear === 1 ? "contribution" : "contributions"} in the past year</p>
+          <p>{longestStreak ? <>Longest streak · {longestStreak} {longestStreak === 1 ? "day" : "days"}</> :
+            "Join a hackathon or submit a project to light up your first square."}</p>
+          <div className="flex items-center gap-1.5" aria-label="Activity intensity scale">
+            <span>Less</span>
+            {[0, 1, 2, 3, 5].map(count => <span key={count} aria-hidden="true" className={`h-3 w-3 rounded-[3px] ${activityColor(count)}`} />)}
+            <span>More</span>
+          </div>
+        </div>
+        <div className="calendar-scroll" tabIndex={0} role="img" aria-label="Daily activity over the past year. Each registration and submission counts once.">
+          <div dir="ltr"><ActivityGrid end={dateKey(today)} counts={Object.fromEntries(activityCounts)} /></div>
+        </div>
+      </section>
       <div className="split dashboard">
         <aside className="stack">
           {timeline.length>0&&<section className="panel inset deadlines">
@@ -175,25 +191,6 @@ export default async function DashboardPage() {
           </section>}
           {settings&&verified.size>0&&<Rewards awards={awards.filter(a=>a.award)} site={settings.site}/>}
           {registrations.length>0&&<>
-          <details className="panel activity-fold"><summary>Activity calendar · past year</summary>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 px-5 py-4 sm:px-6">
-              <h2 id="activity-calendar-heading" className="text-sm font-semibold text-white">Activity</h2>
-              <span className="text-xs text-gray-400">{contributionCountInYear} contributions in the last year</span>
-            </div>
-            <div tabIndex={0} className="overflow-x-auto px-4 py-4 sm:px-6" role="img" aria-label={`Activity calendar: ${contributionCountInYear} contributions in the last year. Longest streak: ${longestStreak} days.`}>
-              <ActivityGrid end={dateKey(today)} counts={Object.fromEntries(activityCounts)} />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 text-xs text-gray-400 sm:px-6">
-              <p>Longest streak <span className="font-medium text-gray-200">{longestStreak} days</span></p>
-              <div className="flex items-center gap-1.5" aria-label="Activity intensity scale">
-                <span className="mr-1 text-gray-500">Less</span>
-                {[0, 1, 2, 3, 5].map((count) => <span key={count} aria-hidden="true" className={`h-3 w-3 rounded-[3px] ${activityColor(count)}`} />)}
-                <span className="ml-1 text-gray-500">More</span>
-              </div>
-            </div>
-            <p className="sr-only">Contributions count completed hackathon registrations and submitted projects.</p>
-          </details>
-
           <section aria-labelledby="activity-heading" className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
             <div className="flex items-center justify-between border-b border-gray-800 px-5 py-4 sm:px-6">
               <h2 id="activity-heading" className="text-sm font-semibold text-white">Recent activity</h2>
