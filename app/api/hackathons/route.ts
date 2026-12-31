@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
     }
 
     const hackathon = await dbInsert("hackathons", parsed.data as unknown as Record<string, unknown>);
+    alertAdmin("admin");
     return NextResponse.json(hackathon, { status: 201 });
   } catch (error) {
     console.error(error);

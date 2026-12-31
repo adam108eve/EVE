@@ -494,3 +494,27 @@ test("alerts aggregate failures without identities and send one notification at 
   assert.deepEqual(emails[0].to,["admin@example.test"]);
   assert.deepEqual(await readAlerts(),["Repeated failed sign-ins (6)"]);
 });
+
+test("operations alerts count admin, storage, database and aggregate download events", async t => {
+  Object.assign(process.env, { SUPABASE_URL: "https://mock.invalid", SUPABASE_SERVICE_ROLE_KEY: "x".repeat(40),
+    RESEND_API_KEY: "mock", ADMIN_EMAIL: "admin@example.test", SECURITY_ALERT_FROM: "alerts@example.test" });
+  const counters = new Map();
+  const emails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.startsWith("https://api.resend.com/")) {
+      emails.push(JSON.parse(init.body).subject);
+      return Response.json({});
+    }
+    if (url.includes("rate_limit_counters")) return Response.json([...counters].map(([key,count])=>({key,count})));
+    const {p_key:key}=JSON.parse(init.body);
+    counters.set(key,(counters.get(key) ?? 0)+1);
+    return Response.json(counters.get(key));
+  });
+  for (const kind of ["admin","storage","database"]) await recordAlert(kind);
+  for (let i=0;i<19;i++) await recordAlert("downloads");
+  assert.equal(emails.length,3);
+  await recordAlert("downloads");
+  await recordAlert("downloads");
+  assert.equal(emails.length,4);
+  assert.equal((await readAlerts()).length,4);
+});

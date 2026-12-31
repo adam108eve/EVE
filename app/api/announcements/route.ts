@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert, dbSelect } from "@/lib/supabase-db";
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
         body: parsed.data.body,
         hackathonId: parsed.data.hackathonId || null,
     });
+    alertAdmin("admin");
     return NextResponse.json(announcement, { status: 201 });
   } catch (error) {
     console.error(error);

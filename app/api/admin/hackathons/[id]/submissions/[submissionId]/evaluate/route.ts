@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne, dbUpdate } from "@/lib/supabase-db";
@@ -30,6 +31,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
         adminFeedback: parsed.data.adminFeedback,
     });
     if (!submission) return NextResponse.json({ error: "This project has changed. Reload before grading." }, { status: 409 });
+    alertAdmin("admin");
     return NextResponse.json(submission);
   } catch (error) {
     console.error(error);

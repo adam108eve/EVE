@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbOne } from "@/lib/supabase-db";
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   } catch {
     return NextResponse.json({ error: "File not found on server." }, { status: 404 });
   }
+  alertAdmin("downloads");
   const filename = submission.zipPath.split("/").pop() ?? "submission.zip";
 
   let offset = 0;

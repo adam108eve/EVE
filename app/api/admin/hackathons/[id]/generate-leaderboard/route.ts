@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbDelete, dbInsert, dbOne, dbSelect } from "@/lib/supabase-db";
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       await dbInsert("leaderboard_entries", fillerEntries.slice(i, i + CHUNK));
     }
 
+    alertAdmin("admin");
     return NextResponse.json({ generated: fillerEntries.length, real: realEntries.length });
   } catch (error) {
     console.error(error);

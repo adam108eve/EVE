@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -38,6 +39,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
     const rows = await dbUpdate("hackathons", { id }, { ...parsed.data, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>);
     if (!rows[0]) return NextResponse.json({ error: "Not found." }, { status: 404 });
+    alertAdmin("admin");
     return NextResponse.json(rows[0]);
   } catch (error) {
     console.error(error);

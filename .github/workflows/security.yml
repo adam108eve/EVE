@@ -31,6 +31,14 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npm run build
 
+  recovery:
+    name: Portable recovery
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: pwsh
+        run: ./scripts/portable.ps1 -Mode Test
+
   codeql:
     name: CodeQL SAST
     runs-on: ubuntu-latest
