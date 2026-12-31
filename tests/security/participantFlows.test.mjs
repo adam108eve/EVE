@@ -27,7 +27,7 @@ const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.t
 const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
 const { certificateFor, dashboardAwards } = await import("../../lib/awards.ts");
 const { resolveDashboard } = await import("../../lib/auth.ts");
-const { reconcileOrder } = await import("../../lib/reconcilePayments.ts");
+const { reconcileOrder, reconcilePayments } = await import("../../lib/reconcilePayments.ts");
 const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
 const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
 hooks.deregister();
@@ -49,7 +49,7 @@ function mockProvider(t, responses, identity = user) {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const path = new URL(url).pathname;
-    calls.push({ path, query: new URL(url).searchParams, body: init.body && JSON.parse(init.body), method: init.method });
+    calls.push({ refundKey: init.headers?.["X-Refund-Idempotency"], path, query: new URL(url).searchParams, body: init.body && JSON.parse(init.body), method: init.method });
     if (path === "/rest/v1/rpc/consume_rate_limit") return Response.json(1);
     if (path === "/auth/v1/user") return Response.json(identity);
     const next = responses.shift();
@@ -172,7 +172,7 @@ function paymentSetup(t, responses) {
 
 const paidEvent = { ...event, endAt: "2099-01-01T00:00:00Z", registrationFeePaise: 5000, maxRealParticipants: 5 };
 const payment = { id: "pay_example", order_id: "order_example", amount: 5000, currency: "INR", status: "captured" };
-const attempt = { orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
+const attempt = { paymentMode: "test", orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
 const signature = (body, key) => createHmac("sha256", key).update(body).digest("hex");
 
 test("checkout requires distinct secrets and refuses live keys during signup testing", (t) => {
@@ -384,3 +384,56 @@ for (const claimed of [true, false]) {
     assert.equal(calls.filter(c => c.method === "POST").length, Number(claimed));
   });
 }
+
+test("a missing payment mode fails closed", async t => {
+  const calls = paymentSetup(t, []);
+  assert.equal(await reconcileOrder({ ...oldOrder, paymentMode: undefined }), "review");
+  assert.equal(calls.length, 0);
+});
+
+test("an unmatched signed capture is retried without recording delivery", async t => {
+  const calls = paymentSetup(t, [["/rest/v1/razorpay_webhook_events", []], [ledger, []]]);
+  const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: payment } } });
+  const res = await webhook(new Request("https://app.invalid/", { method: "POST", body, headers: {
+    "x-razorpay-event-id": "unknown", "x-razorpay-signature": signature(body, process.env.RAZORPAY_WEBHOOK_SECRET),
+  } }));
+  assert.equal(res.status, 503);
+  assert.ok(!calls.some(c => c.method === "POST"));
+});
+
+test("refund POST timeout after acceptance recovers without issuing a second refund", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/payments/pay_example", captured], ["/v1/payments/pay_example/refunds", { count: 0, items: [] }],
+    [ledger, [{}]], ["/v1/payments/pay_example/refund", new Response(null,{ status: 504 })],
+    ["/v1/payments/pay_example", { ...payment, status: "refunded", amount_refunded: 5000, refund_status: "full" }],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [refund] }], [ledger, [{}]],
+  ]);
+  assert.equal(await reconcileOrder(refundRow), "review");
+  assert.equal(await reconcileOrder(refundRow), "refunded");
+  assert.deepEqual(calls.filter(c=>c.method==="POST").map(c=>c.refundKey), ["registration-pay_example"]);
+});
+
+test("a provider outage cannot start a refund or mark one processed", async t => {
+  const calls = paymentSetup(t, [["/v1/payments/pay_example", new Response(null, {status:503})]]);
+  await assert.rejects(reconcileOrder(refundRow), /Razorpay request failed/);
+  assert.equal(calls.length, 1);
+});
+
+test("failed provider refunds stay available for review without resubmission", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/payments/pay_example", captured],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [{...refund,status:"failed"}] }],
+  ]);
+  assert.equal(await reconcileOrder(refundRow), "review");
+  assert.ok(!calls.some(c=>c.method==="POST"));
+});
+
+test("scheduled reconciliation reports provider errors and rotates the unresolved row", async t => {
+  const calls = paymentSetup(t, [[ledger, []], [ledger, [{ ...refundRow, status: "REFUNDING" }]],
+    ["/v1/payments/pay_example", new Response(null,{status:400})], [ledger,[{}]], [ledger,[]]]);
+  assert.deepEqual(await reconcilePayments(), { providerHttp400: 1, error: 1 });
+  assert.equal(calls[3].body.status, "REFUNDING");
+  assert.equal(calls[3].query.get("updatedAt"), "eq." + refundRow.updatedAt);
+  assert.equal(calls[1].query.get("paymentMode"), "eq.test");
+  assert.ok(!calls.some(c=>c.method==="POST"));
+});

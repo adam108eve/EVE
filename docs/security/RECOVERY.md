@@ -1,0 +1,21 @@
+# EVE recovery
+
+## Hosted schema
+
+The legacy production project already had payment integrity installed before history. Apply supabase/repair-history.sql only to a project with that gap. For new databases use the ordered migrations instead. The separate restrict-trigger-helpers.sql targets two functions specific to the hosted project. Verify the browser roles have no table or function privileges and check the submissions bucket remains private.
+
+## Application data
+
+Use PowerShell 7.5+ on Windows with Node 22+ and the server .env in the working directory. Run scripts/backup-eve.ps1 to create a DPAPI-encrypted file under %LOCALAPPDATA%/EVE/Recovery. Run the same script with -VerifyPath and the resulting filename to decrypt and check references in memory. Use -Rehearse for a synthetic test. Keep backups outside Git.
+
+This is a manual snapshot of nine application tables. It omits password hashes, transient rate limits, Supabase Auth, Storage files, roles and database settings. Two identical reads reduce drift but cannot provide transactional consistency. Incomplete pages abort the export. The same Windows profile must be available to decrypt it. Keep separate, protected off-device backups of the database, identity service and uploads for disaster recovery.
+
+## Restore drill
+
+Run bash scripts/rehearse-restore.sh with PostgreSQL tools on PATH. It starts an isolated Unix socket, creates synthetic data, dumps and restores it to another database, verifies payment and history behavior, and stops the local server. The private temporary directory is retained for inspection.
+
+For an actual restore, freeze writes, preserve the damaged source and restore into a separate project. Verify schema versions before loading rows. Restore users and events before registrations and orders, then submissions, history, results, announcements and webhook receipts. Historical imports require an offline staging schema without submission-time triggers. Verify Auth mappings, file contents, ledger totals and provider refunds before cutover. Never test restoration by overwriting production.
+
+## Payment incidents
+
+Investigate reconciliation error, review and backlog counts in Vercel logs. Match captures to Razorpay orders in test mode. A missing order returns 503 so delivery can retry. Check the receipt and owner before any manual correction. Do not blindly replay a refund. Reconciliation reads the payment and refunds before retrying and uses the original idempotency key. Resolve failed or partial refunds in the provider dashboard before reconciling again.

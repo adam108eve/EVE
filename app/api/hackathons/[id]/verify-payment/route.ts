@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!parsed.success) return NextResponse.json({ error: "Invalid payment response." }, { status: 400 });
     const callback = parsed.data;
     const attempt = await dbOne<{ id: string; orderId: string; amountPaise: number; currency: string }>("registration_payment_orders", {
-      orderId: callback.razorpay_order_id, hackathonId, userId: session.sub,
+      paymentMode: "test", orderId: callback.razorpay_order_id, hackathonId, userId: session.sub,
     });
     if (!attempt) return NextResponse.json({ error: "Payment order not found." }, { status: 404 });
 

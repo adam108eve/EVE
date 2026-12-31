@@ -54,6 +54,10 @@ export async function POST(req: NextRequest) {
             throw error;
           }
         }
+      } else {
+        // Never acknowledge an untracked capture. Retry if the insert was delayed.
+        console.error("Captured payment has no matching EVE order. Reconcile the provider ledger.");
+        return NextResponse.json({ error: "Order reconciliation pending" }, { status: 503 });
       }
     }
 

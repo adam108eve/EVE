@@ -37,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const config = getRazorpayConfig();
     const existingAttempts = await dbSelect<{ paymentMode?: string; orderId: string; amountPaise: number; createdAt: string }>("registration_payment_orders", {
-      select: "*", userId: `eq.${session.sub}`, hackathonId: `eq.${hackathonId}`, status: "eq.CREATED", order: "createdAt.desc", limit: "1",
+      select: "*", paymentMode: "eq.test", userId: `eq.${session.sub}`, hackathonId: `eq.${hackathonId}`, status: "eq.CREATED", order: "createdAt.desc", limit: "1",
     });
     const existingAttempt = existingAttempts[0];
     if (existingAttempt?.amountPaise === hackathon.registrationFeePaise && testOrder(existingAttempt)
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
     if (!/^order_[A-Za-z0-9]+$/.test(order.id)) throw new Error("Invalid order");
     await dbInsert("registration_payment_orders", {
-      id: "test:" + randomUUID(), userId: session.sub, hackathonId, orderId: order.id,
+      id: "test:" + randomUUID(), paymentMode: "test", userId: session.sub, hackathonId, orderId: order.id,
       amountPaise: hackathon.registrationFeePaise, currency: "INR", status: "CREATED",
       // Older databases require this timestamp without a column default.
       updatedAt: new Date().toISOString(),
