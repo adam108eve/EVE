@@ -85,10 +85,7 @@
   .dashboard aside .rail li:last-child{padding-bottom:0}
 }
 
-/* The builder dashboard uses the rounded headings from the original Arena. */
-@font-face{font-family:Fredoka;src:url('/fonts/fredoka-latin.woff2') format('woff2');font-weight:400;font-display:swap}
 .studio{--measure:1250px}
-[data-theme=dark] .studio{--surface:#19191a;--line:#353335;--muted:#bab5ae}
 .studio :is(h1,h2,h3,.monogram,.identity strong){font-family:Fredoka,var(--font-ui);font-weight:400;letter-spacing:-.012em}
 .identity{display:flex;align-items:center;gap:16px;margin-bottom:26px}
 .identity>div{min-width:0}

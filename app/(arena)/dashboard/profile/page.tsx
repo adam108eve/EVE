@@ -1,6 +1,6 @@
 import { getDashboard } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { Action, PageTitle } from "@/components/UI";
+import { Action } from "@/components/UI";
 import { ist } from "@/lib/eventDisplay";
 import Link from "next/link";
 
@@ -10,9 +10,12 @@ export default async function Profile(){
   const {profile}=data;
   const projects=profile.registrations.filter(r=>r.submission);
   return <main id="main" tabIndex={-1} className="wrap page">
-    <PageTitle title={profile.name} subtitle={profile.role==="ADMIN"?"Platform administrator":"Individual developer"}/>
+    <header className="identity">
+      <span className="monogram" aria-hidden>{profile.name.trim().slice(0,1).toUpperCase()}</span>
+      <div><h1>{profile.name}</h1><p>{profile.role==="ADMIN"?"Platform administrator":"Individual developer"}</p></div>
+    </header>
     <div className="split">
-      <aside className="panel inset"><h2>Private profile</h2>
+      <aside className="panel inset event-summary"><div className="print-art" data-scene="lookout" aria-hidden/><h2>Private profile</h2>
         <dl className="facts"><div><dt>Email</dt><dd>{profile.email}</dd></div>
         {profile.college&&<div><dt>Institution</dt><dd>{profile.college}</dd></div>}
         <div><dt>Events joined</dt><dd>{profile.registrations.length}</dd></div></dl>

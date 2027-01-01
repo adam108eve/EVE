@@ -1,11 +1,12 @@
 @import "tailwindcss";
 @import "./workspace.css";
 @import "./developer.css";
+@import "./landscapes.css";
 
 :root {
   color-scheme: dark;
-  --background:#101110; --surface:#191a19; --raised:#232523;
-  --foreground:#f7f7f4; --copy:#dddeda; --muted:#b4b7b2; --line:#383a37; --edge:#71746e;
+  --background:#111112; --surface:#19191a; --raised:#242325;
+  --foreground:#f7f7f4; --copy:#dddeda; --muted:#bab5ae; --line:#353335; --edge:#71746e;
   --brand:#ffb42b; --brand-hover:#ffcb66; --accent:#ffbc45; --on-brand:#211703;
   --success:#80e1b1; --info:#97c7ff; --danger:#ffaaa2; --warning:#ffd382;
   --selected:#322b1c; --shade:0 16px 44px #0004;

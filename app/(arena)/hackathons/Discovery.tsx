@@ -1,5 +1,6 @@
 "use client";
 
+import { eventScene } from "@/components/eventScene";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
@@ -62,13 +63,14 @@ export default function Discovery({events,joined}:{events:EventSummary[];joined:
       <div>
         <div className={grid?"catalog":"choices"}>
           {shown.map(e=>grid?<Link href={"/hackathons/"+e.id} key={e.id} className="panel inset">
+            <div className="print-art" data-scene={eventScene(e.id)} aria-hidden/>
             <Status status={e.status}/><h2>{e.title}</h2><p className="line-clamp-3">{e.description}</p><EventMeta event={e}/>
             {joined.includes(e.id)&&<strong>Registered</strong>}
           </Link>:<button key={e.id} aria-pressed={event.id===e.id} aria-controls="brief" onClick={()=>{
             if(e.id!==event.id)select(e.id);
             if(matchMedia("(max-width: 840px)").matches)requestAnimationFrame(()=>preview.current?.focus());
           }}>
-            <span className="mini-art" data-tone={events.indexOf(e)%4} aria-hidden/>
+            <span className="mini-art" data-scene={eventScene(e.id)} aria-hidden/>
             <span className="spread"><strong>{e.title}</strong><Status status={e.status}/></span>
             <span>{timing(e)}</span><span>{entry(e)}{joined.includes(e.id)&&" · Registered"}</span>
           </button>)}
@@ -76,7 +78,7 @@ export default function Discovery({events,joined}:{events:EventSummary[];joined:
         <Pages count={count} page={current} onPage={p=>change(p)}/>
       </div>
       {!grid&&<div id="brief" ref={preview} tabIndex={-1} aria-label="Selected hackathon" role="region">
-        <EventBrief key={event.id} event={event} tone={events.indexOf(event)%4}><Action href={"/hackathons/"+event.id}>{joined.includes(event.id)?"Open my hackathon":event.status==="ENDED"?"View event":"View registration"}</Action></EventBrief>
+        <EventBrief key={event.id} event={event}><Action href={"/hackathons/"+event.id}>{joined.includes(event.id)?"Open my hackathon":event.status==="ENDED"?"View event":"View registration"}</Action></EventBrief>
       </div>}
     </div>}
   </>;

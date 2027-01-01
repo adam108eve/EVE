@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { INLINE_LIMIT, ZIP_LIMIT } from "@/lib/submissionUpload";
+import { eventScene } from "@/components/eventScene";
 import { ist } from "@/lib/eventDisplay";
 import { Action, Breadcrumb, Button, Empty, PageTitle } from "@/components/UI";
 import Icon from "@/components/ArenaIcon";
@@ -112,7 +113,8 @@ export default function SubmitForm({id,title,endAt,previous}:Props){
     <PageTitle title={previous?"Replace your submission":"Submit your project"} subtitle="Review your project and file before uploading."/>
     {expired?<Empty title="Sign in again"><p>Your session expired. Copy your project details before leaving this page.</p><Action href={"/login?redirect="+encodeURIComponent(path+"/submit")}>Sign in</Action></Empty>:null}
     <div className="split upload-layout">
-      <aside className="panel inset">
+      <aside className="panel inset event-summary">
+        <div className="print-art" data-scene={eventScene(id)} aria-hidden/>
         <h2>{title}</h2><dl className="facts"><div><dt>Submission deadline</dt><dd>{ist(endAt)}</dd></div></dl>
         {remaining!==null&&<strong>{remaining===0?"Scheduled deadline reached":Math.floor(remaining/60)+"h "+remaining%60+"m remaining"}</strong>}
         <p>The server checks the deadline when your upload finishes.</p>

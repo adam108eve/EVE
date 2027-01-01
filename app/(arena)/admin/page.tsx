@@ -18,7 +18,7 @@ export default async function AdminDashboard() {
     <div className="flex flex-col">
 
       <main id="main" tabIndex={-1} className="flex-1 max-w-[1440px] mx-auto px-5 sm:px-8 py-7 sm:py-9 w-full">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div className="operations flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">Event operations</h1>
             <p className="text-gray-400 text-sm mt-1">Manage events, review submissions and publish final results.</p>

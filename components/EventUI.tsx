@@ -1,3 +1,4 @@
+import { eventScene } from "./eventScene";
 import { entry, ist, timing, type EventSummary } from "@/lib/eventDisplay";
 import { Action, FAQ, Status } from "./UI";
 import Icon from "./ArenaIcon";
@@ -13,9 +14,9 @@ export function Feature({event, joined=false}:{event:EventSummary;joined?:boolea
     <Action href={"/hackathons/"+event.id}>{joined?"Open my hackathon":"View hackathon"}</Action>
   </div></article>;
 }
-export function EventBrief({event:e,children,tone=0}:{event:EventSummary;children?:React.ReactNode;tone?:number}){
+export function EventBrief({event:e,children}:{event:EventSummary;children?:React.ReactNode}){
   return <article className="panel brief">
-    <div className="print-art" data-tone={tone} aria-hidden="true"/>
+    <div className="print-art" data-scene={eventScene(e.id)} aria-hidden="true"/>
     <div className="inset">
       <div className="spread"><h2>{e.title}</h2><Status status={e.status}/></div>
       <EventMeta event={e}/>

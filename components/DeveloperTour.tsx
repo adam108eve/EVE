@@ -1,5 +1,6 @@
 "use client";
 
+import { eventScene } from "./eventScene";
 import Link from "next/link";
 import { useState } from "react";
 import { entry, timing, type EventSummary } from "@/lib/eventDisplay";
@@ -17,7 +18,7 @@ export function Showcase({events}:{events:Spotlight[]}) {
     setSelected(events[(index+delta+events.length)%events.length].id);
   }
   return <section className="poster panel" aria-label="Featured hackathons">
-    <div className="print-art" data-tone={index%4} aria-hidden="true"/>
+    <div className="print-art" data-scene={event ? eventScene(event.id) : "lookout"} aria-hidden="true"/>
     <div className="poster-content">
       <div className="spread">
         <span className="eyeline">Featured challenge</span>

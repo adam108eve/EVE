@@ -14,7 +14,7 @@ export default async function Results(){
   const [{site},calculate]=await Promise.all([loadPlatform(),dashboardAwards(entries)]);
   const awards=calculate(site);
   const scores=entries.flatMap(r=>awards.find(a=>a.id===r.id)?.award&&r.submission?.score!=null?[r.submission.score]:[]);
-  return <main id="main" tabIndex={-1} className="wrap page stack">
+  return <main id="main" tabIndex={-1} className="awards wrap page stack">
     <PageTitle title="Results and awards" subtitle="Private human reviews. Only published results are shown."/>
     <section className="panel inset">
       <div className="spread"><h2>Evaluation history</h2>{scores.length>0&&<strong>Personal best · {Math.max(...scores)}/100</strong>}</div>
