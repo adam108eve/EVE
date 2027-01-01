@@ -34,6 +34,12 @@ export function verifyWebhookSignature(rawBody: Buffer, signature: string, webho
   return safeHexEqual(signature, expected);
 }
 
+export class RazorpayResponseError extends Error {
+  constructor(readonly status: number) {
+    super("Razorpay request failed.");
+  }
+}
+
 export async function razorpayRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { keyId, keySecret } = getRazorpayConfig();
   const response = await fetch(`https://api.razorpay.com/v1${path}`, {
@@ -49,8 +55,7 @@ export async function razorpayRequest<T>(path: string, init: RequestInit = {}): 
   });
   const payload = await response.json().catch(() => null) as T | { error?: { description?: string } } | null;
   if (!response.ok || !payload) {
-    const message = payload && typeof payload === "object" && "error" in payload ? payload.error?.description : undefined;
-    throw new Error(message ?? "Razorpay request failed.");
+    throw new RazorpayResponseError(response.status);
   }
   return payload as T;
 }

@@ -1,4 +1,6 @@
 import { readJson } from "@/lib/requestBody";
+import { alertAdmin } from "@/lib/alerts";
+import { clientIp } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { dbInsert, dbOne, dbUpdate } from "@/lib/supabase-db";
@@ -36,13 +38,14 @@ async function linkAuthUser(authUser: SupabaseAuthSession["user"], email: string
   });
 }
 
-const denied = () => NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+const denied = () => { alertAdmin("login"); return NextResponse.json({ error: "Invalid email or password." }, { status: 401 }); };
 
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
+    const ip = clientIp(req.headers);
     const { allowed } = await rateLimit("login:" + ip, 5, 60 * 1000);
     if (!allowed) {
+      alertAdmin("blocked");
       return NextResponse.json({ error: "Too many login attempts. Try again in a minute." }, { status: 429 });
     }
     const parsed = loginSchema.safeParse(await readJson(req, 8192));
@@ -78,6 +81,7 @@ export async function POST(req: NextRequest) {
     if (status === 429) return NextResponse.json({ error: "Too many login attempts. Try again later." }, { status: 429 });
     if (code === "email_not_confirmed") return NextResponse.json({ error: "Confirm your email before signing in." }, { status: 403 });
     if (["invalid_credentials", "email_exists", "user_already_exists", "user_banned"].includes(code)) return denied();
+    alertAdmin("auth");
     console.warn("Login failed", { code, status });
     return NextResponse.json({ error: "Authentication service is temporarily unavailable." }, { status: 503 });
   }

@@ -12,10 +12,8 @@ export type CapturedPayment = {
 
 export const ORDER_TTL = 60 * 60 * 1000;
 
-// Before the migration, EVE has only test orders. Never permit a live key
-// or a row marked live, even during rolling deployments.
 export function testOrder(row: { paymentMode?: string }) {
-  return checkoutMode() === "test" && (row.paymentMode === "test" || row.paymentMode === undefined);
+  return checkoutMode() === "test" && row.paymentMode === "test";
 }
 
 export function requiresRefund(error: unknown) {
@@ -60,7 +58,7 @@ export async function refundIfRequired(payment: CapturedPayment) {
       payment.status !== "captured") throw new Error("PAYMENT_MISMATCH");
   const [claim] = await dbUpdate("registration_payment_orders", {
     orderId, status: "in.(CREATED,FAILED)", paymentId: null,
-    ...(row.paymentMode ? { paymentMode: "test" } : {}),
+    paymentMode: "test",
   }, {
     status: "REFUND_REQUIRED", paymentId: payment.id, updatedAt: new Date().toISOString(),
   });
@@ -76,7 +74,7 @@ export async function submitRefund(payment: CapturedPayment) {
   const orderId = payment.order_id;
   try {
     const status = await refundPayment(payment.id, payment.amount);
-    const updated = await dbUpdate("registration_payment_orders", { orderId, status: "REFUND_REQUIRED", paymentId: payment.id }, {
+    const updated = await dbUpdate("registration_payment_orders", { orderId, paymentMode: "test", status: "REFUND_REQUIRED", paymentId: payment.id }, {
       status, updatedAt: new Date().toISOString(),
     });
     if (!updated.length) throw new Error("REFUND_STATE_CHANGED");

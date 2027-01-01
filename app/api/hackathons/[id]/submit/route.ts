@@ -1,3 +1,5 @@
+import { alertAdmin } from "@/lib/alerts";
+import { clientIp, boundedBody, BodyError, reserveUpload } from "@/lib/limits";
 import { z } from "zod";
 import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { INLINE_LIMIT, ZIP_LIMIT } from "@/lib/submissionUpload";
@@ -15,14 +17,17 @@ export async function POST(req: NextRequest, { params }: Params) {
   const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
-  const ip = req.headers.get("x-real-ip") ?? "unknown";
+  const ip = clientIp(req.headers);
   const limits = await Promise.all([
     rateLimit("upload:ip:" + ip, 10, 60 * 1000),
     rateLimit("upload:user:" + session.sub, 10, 60 * 1000),
   ]);
   const allowed = limits.every(limit => limit.allowed);
+  if (!allowed) alertAdmin("blocked");
   if (!allowed) return NextResponse.json({ error: "Too many uploads. Wait a minute." }, { status: 429 });
 
+  const release = reserveUpload(session.sub);
+  if (!release) return NextResponse.json({ error: "Upload busy. Retry shortly." }, { status: 429 });
   try {
     const { id: hackathonId } = await params;
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
@@ -45,7 +50,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (contentLength > INLINE_LIMIT + 128 * 1024) {
       return NextResponse.json({ error: "Use the large file upload option." }, { status: 413 });
     }
-    const formData = await req.formData();
+    const bytes = await boundedBody(req, INLINE_LIMIT + 128 * 1024);
+    if (bytes.length !== contentLength) return NextResponse.json({ error: "Invalid size." }, { status: 400 });
+    const formData = await new Response(new Uint8Array(bytes), { headers: req.headers }).formData().catch(() => null);
+    if (!formData) return NextResponse.json({ error: "Invalid upload." }, { status: 400 });
     const title = formData.get("title") as string;
     const description = formData.get("description") as string;
     const repoUrl = (formData.get("repoUrl") as string) || undefined;
@@ -123,10 +131,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     return NextResponse.json(submission.map(({ id, submittedAt }) => ({ id, submittedAt })),  { status: 201 });
-  } catch {
-    console.error("Request failed at /api/hackathons/[id]/submit.");
+  } catch (error) {
+    if (error instanceof BodyError) return NextResponse.json({ error: "Upload rejected." }, { status: error.status });
+    console.error("Submission failed");
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
-  }
+  } finally { release(); }
 }
 
 // GET /api/hackathons/[id]/submit — get own submission

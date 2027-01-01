@@ -16,9 +16,25 @@ function filterValue(value: Filter) {
   return `eq.${String(value)}`;
 }
 
+async function monitoredFetch(url: string, init: RequestInit) {
+  const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(15000) })
+    .catch(async error => {
+      if (!init.signal?.aborted && !url.includes("/rpc/consume_rate_limit")) {
+        const { alertAdmin } = await import("./alerts");
+        alertAdmin("database");
+      }
+      throw error;
+    });
+  if (response.status >= 500 && !url.includes("/rpc/consume_rate_limit")) {
+    const { alertAdmin } = await import("./alerts");
+    alertAdmin("database");
+  }
+  return response;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { url, key } = configuration();
-  const response = await fetch(`${url}/rest/v1/${path}`, {
+  const response = await monitoredFetch(`${url}/rest/v1/${path}`, {
     ...init,
     headers: {
       ...supabaseHeaders(key),
@@ -104,7 +120,7 @@ export async function dbCount(table: string, filters: Record<string, Filter> = {
   const params = new URLSearchParams({ select: "id" });
   for (const [column, value] of Object.entries(filters)) params.set(column, filterValue(value));
   const { url, key } = configuration();
-  const response = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}?${params}`, {
+  const response = await monitoredFetch(`${url}/rest/v1/${encodeURIComponent(table)}?${params}`, {
     headers: { ...supabaseHeaders(key), Prefer: "count=exact", Range: "0-0" },
     cache: "no-store",
   });

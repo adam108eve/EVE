@@ -1,3 +1,4 @@
+import { alertAdmin } from "@/lib/alerts";
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -11,9 +12,10 @@ async function run() {
   if (checkoutMode() !== "test") return NextResponse.json({ error: "Test mode required" }, { status: 503 });
   try {
     const outcomes = await reconcilePayments();
-    if (outcomes.error || outcomes.review) console.warn("Payment reconciliation requires review", outcomes);
+    if (outcomes.error || outcomes.review || outcomes.backlog) alertAdmin("refund");
     return NextResponse.json({ outcomes }, { status: outcomes.error ? 502 : 200, headers: { "Cache-Control": "no-store" } });
   } catch {
+    alertAdmin("refund");
     return NextResponse.json({ error: "Reconciliation unavailable" }, { status: 503 });
   }
 }

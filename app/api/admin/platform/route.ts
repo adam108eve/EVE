@@ -1,4 +1,5 @@
 import { readJson } from "@/lib/requestBody";
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -30,6 +31,7 @@ export async function PUT(req: NextRequest) {
     // The database write already succeeded even if the cache service is down.
     try { revalidateTag(platformTag, { expire: 0 }); }
     catch { console.warn("Public content cache invalidation unavailable"); }
+    alertAdmin("admin");
     return NextResponse.json({ revision: values.title });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "23505") return conflict();

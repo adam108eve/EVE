@@ -1,5 +1,6 @@
 import { readJson } from "@/lib/requestBody";
 import { publicEvent } from "@/lib/publicEvents";
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbUpdate, dbSelect } from "@/lib/supabase-db";
@@ -40,6 +41,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
     const rows = await dbUpdate("hackathons", { id }, { ...parsed.data, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>);
     if (!rows[0]) return NextResponse.json({ error: "Not found." }, { status: 404 });
+    alertAdmin("admin");
     return NextResponse.json(rows[0]);
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P1003") {

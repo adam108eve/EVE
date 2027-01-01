@@ -1,6 +1,6 @@
 import "server-only";
 import { dbOne, dbSelect, dbUpdate } from "./supabase-db";
-import { checkoutMode, razorpayRequest } from "./razorpay";
+import { checkoutMode, razorpayRequest, RazorpayResponseError } from "./razorpay";
 import {
   type CapturedPayment, completePaidRegistration, ORDER_TTL, refundIfRequired,
   requiresRefund, submitRefund, testOrder,
@@ -23,7 +23,7 @@ async function transition(row: Order, status: string) {
   // Optimistic lock protects simultaneous callbacks, scheduled checks and manual runs.
   const rows = await dbUpdate("registration_payment_orders", {
     orderId: row.orderId, paymentId: row.paymentId, status: row.status, updatedAt: row.updatedAt,
-    ...(row.paymentMode ? { paymentMode: "test" } : {}),
+    paymentMode: "test",
   }, { status, updatedAt: new Date().toISOString() });
   return rows.length === 1;
 }
@@ -47,7 +47,7 @@ async function checkRefund(row: Order, retry: boolean) {
     await transition(row, "REFUNDING");
     return "pending";
   }
-  if (!untouched) return "review";
+  if (!untouched || row.status === "REFUNDING") return "review";
   // Never resubmit an acknowledged refund or a partial/failed refund.
   if (!retry || row.status !== "REFUND_REQUIRED" || Date.now() - Date.parse(row.updatedAt) < 300000) return "pending";
   if (!await transition(row, "REFUND_REQUIRED")) return "changed";
@@ -96,12 +96,27 @@ export async function reconcilePayments() {
   const outcomes: Record<string, number> = {};
   for (const status of ["REFUND_REQUIRED","REFUNDING","CREATED"]) {
     const rows = await dbSelect<Order>("registration_payment_orders", {
-      status: "eq." + status, order: "updatedAt.asc", limit: "20",
+      paymentMode: "eq.test", status: "eq." + status, order: "updatedAt.asc,id.asc", limit: "21",
       ...(status === "CREATED" ? { createdAt: "lte." + new Date(Date.now() - ORDER_TTL).toISOString() } : {}),
     });
+    if (rows.length > 20) {
+      outcomes.backlog = (outcomes.backlog ?? 0) + 1;
+      rows.pop();
+    }
     for (let i = 0; i < rows.length; i += 4) {
       await Promise.all(rows.slice(i,i+4).map(async row => {
-        const result = await reconcileOrder(row).catch(() => "error");
+        const result = await reconcileOrder(row).catch((error: unknown) => {
+          if (error instanceof RazorpayResponseError) {
+            const key = "providerHttp" + error.status;
+            outcomes[key] = (outcomes[key] ?? 0) + 1;
+          }
+          return "error";
+        });
+        // Rotate unresolved rows to avoid starving later attempts. Never overwrite
+        // a concurrent callback or extend the retry delay for fresh claims.
+        if (["review", "error", "pending"].includes(result) && Date.now() - Date.parse(row.updatedAt) >= 300000) {
+          await transition(row, row.status);
+        }
         outcomes[result] = (outcomes[result] ?? 0) + 1;
       }));
     }

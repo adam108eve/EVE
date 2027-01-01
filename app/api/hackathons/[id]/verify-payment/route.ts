@@ -1,4 +1,5 @@
 import { readJson } from "@/lib/requestBody";
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth";
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!parsed.success) return NextResponse.json({ error: "Invalid payment response." }, { status: 400 });
     const callback = parsed.data;
     const attempt = await dbOne<{ id: string; orderId: string; amountPaise: number; currency: string }>("registration_payment_orders", {
-      orderId: callback.razorpay_order_id, hackathonId, userId: session.sub,
+      paymentMode: "test", orderId: callback.razorpay_order_id, hackathonId, userId: session.sub,
     });
     if (!attempt) return NextResponse.json({ error: "Payment order not found." }, { status: 404 });
 
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (error) {
     if (error instanceof Error && error.message === "Razorpay is not configured.") return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
     console.error("Request failed at /api/hackathons/[id]/verify-payment.");
+    alertAdmin("payment");
     return NextResponse.json({ error: "Could not verify payment." }, { status: 500 });
   }
 }

@@ -28,7 +28,7 @@ const { PUT: savePlatform } = await import("../../app/api/admin/platform/route.t
 const { defaults, awardFor, platformSchema } = await import("../../lib/platform.ts");
 const { certificateFor, dashboardAwards } = await import("../../lib/awards.ts");
 const { resolveDashboard } = await import("../../lib/auth.ts");
-const { reconcileOrder } = await import("../../lib/reconcilePayments.ts");
+const { reconcileOrder, reconcilePayments } = await import("../../lib/reconcilePayments.ts");
 const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
 const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
 const { PUT: publish } = await import("../../app/api/admin/hackathons/[id]/publish/route.ts");
@@ -37,6 +37,7 @@ const { GET: listEvents } = await import("../../app/api/hackathons/route.ts");
 const { GET: detail } = await import("../../app/api/hackathons/[id]/route.ts");
 const { GET: roster } = await import("../../app/api/admin/hackathons/[id]/registrations/route.ts");
 const { dbUpdate, dbCount } = await import("../../lib/supabase-db.ts");
+const { recordAlert, readAlerts } = await import("../../lib/alerts.ts");
 hooks.deregister();
 
 const email = "participant@example.test";
@@ -56,7 +57,7 @@ function mockProvider(t, responses, identity = user) {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const path = new URL(url).pathname;
-    calls.push({ path, query: new URL(url).searchParams, body: init.body && JSON.parse(init.body), method: init.method });
+    calls.push({ refundKey: init.headers?.["X-Refund-Idempotency"], path, query: new URL(url).searchParams, body: init.body && JSON.parse(init.body), method: init.method });
     if (path === "/rest/v1/rpc/consume_rate_limit") return Response.json(1);
     if (path === "/auth/v1/user") return Response.json(identity);
     const next = responses.shift();
@@ -180,7 +181,7 @@ function paymentSetup(t, responses) {
 
 const paidEvent = { ...event, prizePoolPaise: 20000, endAt: "2099-01-01T00:00:00Z", registrationFeePaise: 5000, maxRealParticipants: 5 };
 const payment = { id: "pay_example", order_id: "order_example", amount: 5000, currency: "INR", status: "captured" };
-const attempt = { orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
+const attempt = { paymentMode: "test", orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
 const signature = (body, key) => createHmac("sha256", key).update(body).digest("hex");
 
 test("checkout requires distinct secrets and refuses live keys during signup testing", (t) => {
@@ -532,4 +533,136 @@ test("legacy copy migration checks bytes and only links the same source version"
     assert.equal(call.query.get("zipPath"),"eq."+row.zipPath);
     assert.equal(call.query.get("id"),"eq.item");
   }
+});
+
+test("a missing payment mode fails closed", async t => {
+  const calls = paymentSetup(t, []);
+  assert.equal(await reconcileOrder({ ...oldOrder, paymentMode: undefined }), "review");
+  assert.equal(calls.length, 0);
+});
+
+test("an unmatched signed capture is retried without recording delivery", async t => {
+  const calls = paymentSetup(t, [["/rest/v1/razorpay_webhook_events", []], [ledger, []]]);
+  const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: payment } } });
+  const res = await webhook(new Request("https://app.invalid/", { method: "POST", body, headers: {
+    "x-razorpay-event-id": "unknown", "x-razorpay-signature": signature(body, process.env.RAZORPAY_WEBHOOK_SECRET),
+  } }));
+  assert.equal(res.status, 503);
+  assert.ok(!calls.some(c => c.method === "POST"));
+});
+
+test("refund POST timeout after acceptance recovers without issuing a second refund", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/payments/pay_example", captured], ["/v1/payments/pay_example/refunds", { count: 0, items: [] }],
+    [ledger, [{}]], ["/v1/payments/pay_example/refund", new Response(null,{ status: 504 })],
+    ["/v1/payments/pay_example", { ...payment, status: "refunded", amount_refunded: 5000, refund_status: "full" }],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [refund] }], [ledger, [{}]],
+  ]);
+  assert.equal(await reconcileOrder(refundRow), "review");
+  assert.equal(await reconcileOrder(refundRow), "refunded");
+  assert.deepEqual(calls.filter(c=>c.method==="POST").map(c=>c.refundKey), ["registration-pay_example"]);
+});
+
+test("a provider outage cannot start a refund or mark one processed", async t => {
+  const calls = paymentSetup(t, [["/v1/payments/pay_example", new Response(null, {status:503})]]);
+  await assert.rejects(reconcileOrder(refundRow), /Razorpay request failed/);
+  assert.equal(calls.length, 1);
+});
+
+test("failed provider refunds stay available for review without resubmission", async t => {
+  const calls = paymentSetup(t, [
+    ["/v1/payments/pay_example", captured],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [{...refund,status:"failed"}] }],
+  ]);
+  assert.equal(await reconcileOrder(refundRow), "review");
+  assert.ok(!calls.some(c=>c.method==="POST"));
+});
+
+test("scheduled reconciliation reports provider errors and rotates the unresolved row", async t => {
+  const calls = paymentSetup(t, [[ledger, []], [ledger, [{ ...refundRow, status: "REFUNDING" }]],
+    ["/v1/payments/pay_example", new Response(null,{status:400})], [ledger,[{}]], [ledger,[]]]);
+  assert.deepEqual(await reconcilePayments(), { providerHttp400: 1, error: 1 });
+  assert.equal(calls[3].body.status, "REFUNDING");
+  assert.equal(calls[3].query.get("updatedAt"), "eq." + refundRow.updatedAt);
+  assert.equal(calls[1].query.get("paymentMode"), "eq.test");
+  assert.ok(!calls.some(c=>c.method==="POST"));
+});
+
+test("INR 1 test checkout losing the last seat refunds once through a signed processed webhook", async t => {
+  const orderRow = { ...oldOrder, amountPaise: 100 };
+  const paid = { ...captured, amount: 100 };
+  const processing = { ...orderRow, paymentId: paid.id, status: "REFUNDING" };
+  const processed = { ...refund, amount: 100 };
+  const events = "/rest/v1/razorpay_webhook_events";
+  const calls = paymentSetup(t, [
+    ["/rest/v1/users", [profile]], [ledger, [orderRow]], ["/v1/payments/pay_example", paid],
+    [ledger, [orderRow]], ["/rest/v1/rpc/complete_paid_registration", { ok: false, error: "FULL_REFUND_REQUIRED" }],
+    [ledger, [orderRow]], [ledger, [{ ...processing, status: "REFUND_REQUIRED" }]],
+    ["/v1/payments/pay_example/refund", { ...processed, status: "pending" }], [ledger, [processing]],
+    [events, []], [ledger, [processing]],
+    ["/v1/payments/pay_example", { ...paid, status: "refunded", refund_status: "full", amount_refunded: 100 }],
+    ["/v1/payments/pay_example/refunds", { count: 1, items: [processed] }],
+    [ledger, [{ ...processing, status: "REFUNDED" }]], [events, [{ eventId: "refund-test" }]],
+    [events, [{ eventId: "refund-test" }]],
+  ]);
+  const req = authenticated({
+    razorpay_order_id: paid.order_id, razorpay_payment_id: paid.id,
+    razorpay_signature: signature(paid.order_id + "|" + paid.id, process.env.RAZORPAY_KEY_SECRET),
+  });
+  const response = await verify(req, params);
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /refund has been initiated/i);
+  const body = JSON.stringify({ event: "refund.processed", payload: { refund: { entity: processed } } });
+  const deliver = () => webhook(new Request("https://app.invalid/", { method: "POST", body, headers: {
+    "x-razorpay-event-id": "refund-test", "x-razorpay-signature": signature(body, process.env.RAZORPAY_WEBHOOK_SECRET),
+  } }));
+  assert.equal((await deliver()).status, 200);
+  assert.equal((await (await deliver()).json()).duplicate, true);
+  assert.deepEqual(calls.filter(c => c.method === "PATCH").map(c => c.body.status),
+    ["REFUND_REQUIRED", "REFUNDING", "REFUNDED"]);
+  assert.deepEqual(calls.filter(c => c.path.endsWith("/refund")).map(c => c.body.amount), [100]);
+});
+
+test("alerts aggregate failures without identities and send one notification at the threshold", async t => {
+  Object.assign(process.env, { SUPABASE_URL: "https://mock.invalid", SUPABASE_SERVICE_ROLE_KEY: "x".repeat(40),
+    RESEND_API_KEY: "mock", ADMIN_EMAIL: "admin@example.test", SECURITY_ALERT_FROM: "alerts@example.test" });
+  let count=0;
+  const emails=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    if (url.startsWith("https://api.resend.com/")) {
+      emails.push(JSON.parse(init.body));
+      return Response.json({});
+    }
+    if (url.includes("rate_limit_counters")) return Response.json([{key:"monitor:login",count}]);
+    assert.equal(JSON.parse(init.body).p_key,"monitor:login");
+    return Response.json(++count);
+  });
+  for (let i=0; i<6; i++) await recordAlert("login");
+  assert.equal(emails.length,1);
+  assert.deepEqual(emails[0].to,["admin@example.test"]);
+  assert.deepEqual(await readAlerts(),["Repeated failed sign-ins (6)"]);
+});
+
+test("operations alerts count admin, storage, database and aggregate download events", async t => {
+  Object.assign(process.env, { SUPABASE_URL: "https://mock.invalid", SUPABASE_SERVICE_ROLE_KEY: "x".repeat(40),
+    RESEND_API_KEY: "mock", ADMIN_EMAIL: "admin@example.test", SECURITY_ALERT_FROM: "alerts@example.test" });
+  const counters = new Map();
+  const emails = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.startsWith("https://api.resend.com/")) {
+      emails.push(JSON.parse(init.body).subject);
+      return Response.json({});
+    }
+    if (url.includes("rate_limit_counters")) return Response.json([...counters].map(([key,count])=>({key,count})));
+    const {p_key:key}=JSON.parse(init.body);
+    counters.set(key,(counters.get(key) ?? 0)+1);
+    return Response.json(counters.get(key));
+  });
+  for (const kind of ["admin","storage","database"]) await recordAlert(kind);
+  for (let i=0;i<19;i++) await recordAlert("downloads");
+  assert.equal(emails.length,3);
+  await recordAlert("downloads");
+  await recordAlert("downloads");
+  assert.equal(emails.length,4);
+  assert.equal((await readAlerts()).length,4);
 });

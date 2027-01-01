@@ -1,4 +1,5 @@
 import { readJson } from "@/lib/requestBody";
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbRpc } from "@/lib/supabase-db";
@@ -20,6 +21,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     });
     if (result.error) return NextResponse.json({ error: result.error }, { status: result.error === "Forbidden" ? 403 : 409 });
     if (result.resultsPublished !== true) throw new Error("Missing publication confirmation");
+    alertAdmin("admin");
     return NextResponse.json(result);
   } catch {
     return NextResponse.json({ error: "Publication unconfirmed. Refresh to check the results." }, { status: 503 });

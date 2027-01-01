@@ -1,5 +1,6 @@
-import { boundedBody } from "@/lib/requestBody";
 import { z } from "zod";
+import { alertAdmin } from "@/lib/alerts";
+import { boundedBody, BodyError } from "@/lib/limits";
 import { syncRefund } from "@/lib/reconcilePayments";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
@@ -21,8 +22,9 @@ const webhookSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const rawBody = await boundedBody(req, 1024 * 1024).catch(() => null);
-  if (!rawBody) return NextResponse.json({ error: "Payload too large." }, { status: 413 });
+  let rawBody: Buffer;
+  try { rawBody = await boundedBody(req, 1024 * 1024); }
+  catch (error) { return NextResponse.json({ error: "Invalid payload." }, { status: error instanceof BodyError ? error.status : 400 }); }
 
   const signature = req.headers.get("x-razorpay-signature");
   const eventId = req.headers.get("x-razorpay-event-id");
@@ -44,6 +46,7 @@ export async function POST(req: NextRequest) {
       if (typeof paymentId !== "string" || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
         return NextResponse.json({ error: "Invalid refund event" }, { status: 400 });
       }
+      if (event.event === "refund.failed") alertAdmin("refund");
       await syncRefund(paymentId);
     }
 
@@ -53,7 +56,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Incomplete captured payment event." }, { status: 400 });
       }
       const attempt = await dbOne<{ amountPaise: number; currency: string }>("registration_payment_orders", { orderId: payment.order_id });
-      if (!attempt) return NextResponse.json({ error: "Order unavailable." }, { status: 503 });
+      if (!attempt) {
+        alertAdmin("payment");
+        return NextResponse.json({ error: "Order unavailable." }, { status: 503 });
+      }
       if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
       try { await completePaidRegistration({ ...payment, order_id: payment.order_id }); }
       catch (error) {
@@ -74,6 +80,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true });
   } catch {
     console.error("Could not process Razorpay webhook.");
+    alertAdmin("payment");
     return NextResponse.json({ error: "Could not process webhook." }, { status: 500 });
   }
 }

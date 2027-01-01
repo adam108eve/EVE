@@ -32,7 +32,7 @@ async function authRequest<T>(path: string, key: string, body: unknown): Promise
     method: "POST",
     headers: { ...supabaseHeaders(key), "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    cache: "no-store",
+    signal: AbortSignal.timeout(10000), redirect: "error", cache: "no-store",
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -60,7 +60,7 @@ export async function getSupabaseUser(accessToken: string): Promise<SupabaseAuth
   const { url, anonKey } = config();
   const response = await fetch(`${url}/auth/v1/user`, {
     headers: supabaseHeaders(anonKey, accessToken),
-    cache: "no-store",
+    signal: AbortSignal.timeout(10000), redirect: "error", cache: "no-store",
   });
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error("Could not validate Supabase Auth session.");
@@ -72,7 +72,7 @@ export async function signOutSupabase(accessToken: string) {
   const response = await fetch(`${url}/auth/v1/logout`, {
     method: "POST",
     headers: supabaseHeaders(anonKey, accessToken),
-    cache: "no-store",
+    signal: AbortSignal.timeout(10000), redirect: "error", cache: "no-store",
   });
   if (!response.ok && response.status !== 401) throw new Error("Could not sign out of Supabase Auth.");
 }
@@ -137,4 +137,29 @@ export function getSupabaseAuthErrorStatus(error: unknown) {
   return error && typeof error === "object" && "status" in error && typeof error.status === "number"
     ? error.status
     : null;
+}
+
+export async function requestRecovery(email: string, challenge: string) {
+  const redirect = encodeURIComponent("https://eve-snowy.vercel.app/login");
+  await authRequest("recover?redirect_to=" + redirect, config().anonKey, {
+    email, code_challenge: challenge, code_challenge_method: "s256",
+  });
+}
+
+export async function changeRecoveredPassword(code: string, verifier: string, password: string) {
+  const { url, anonKey } = config();
+  const session = await authRequest<SupabaseAuthSession>("token?grant_type=pkce", anonKey, {
+    auth_code: code, code_verifier: verifier,
+  });
+  if (!session.access_token || !session.user?.id) throw new Error("Invalid recovery session");
+  try {
+    const response = await fetch(url + "/auth/v1/user", {
+      method: "PUT", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000),
+      headers: { ...supabaseHeaders(anonKey, session.access_token), "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) throw new Error("Password update rejected");
+  } finally {
+    await signOutSupabase(session.access_token);
+  }
 }

@@ -1,3 +1,4 @@
+import { policy } from "@/lib/policy";
 import { decodeJwt } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAuthErrorStatus, refreshSupabaseSession } from "@/lib/supabase-auth";
@@ -15,6 +16,16 @@ function sessionCookieOptions(maxAge: number) {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  // Use the existing exact Supabase redirect without adding a new trusted destination.
+  const code = req.nextUrl.searchParams.get("code");
+  if (pathname === "/login" && req.method === "GET" && code && /^[\w-]{20,256}$/.test(code)) {
+    const destination = new URL("/recover", req.url);
+    destination.searchParams.set("code", code);
+    const redirect = NextResponse.redirect(destination);
+    redirect.headers.set("Cache-Control", "no-store");
+    redirect.headers.set("Referrer-Policy", "no-referrer");
+    return redirect;
+  }
   const razorpayWebhook = pathname === "/api/webhooks/razorpay";
   if (pathname.startsWith("/api/") && !razorpayWebhook && !isSameOriginRequest(req.method, req.headers.get("origin"), req.url)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, {
@@ -25,6 +36,20 @@ export async function proxy(req: NextRequest) {
 
   const accessToken = req.cookies.get("session")?.value;
   const refreshToken = req.cookies.get("refresh_token")?.value;
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const csp = policy(nonce);
+  function forward() {
+    const headers = new Headers(req.headers);
+    headers.set("Content-Security-Policy", csp);
+    headers.set("x-nonce", nonce);
+    const result = NextResponse.next({ request: { headers } });
+    result.headers.set("Content-Security-Policy", csp);
+    if (pathname === "/recover") {
+      result.headers.set("Referrer-Policy", "no-referrer");
+      result.headers.set("Cache-Control", "no-store");
+    }
+    return result;
+  }
   let response: NextResponse;
 
   if (refreshToken) {
@@ -43,22 +68,22 @@ export async function proxy(req: NextRequest) {
         if (!session.access_token || !session.refresh_token) throw new Error("Supabase Auth returned an incomplete session.");
         req.cookies.set("session", session.access_token);
         req.cookies.set("refresh_token", session.refresh_token);
-        response = NextResponse.next({ request: { headers: req.headers } });
+        response = forward();
         response.cookies.set("session", session.access_token, sessionCookieOptions(session.expires_in ?? 3600));
         response.cookies.set("refresh_token", session.refresh_token, sessionCookieOptions(60 * 60 * 24 * 30));
       } catch (error) {
         const status = getSupabaseAuthErrorStatus(error);
-        response = NextResponse.next();
+        response = forward();
         if (status && status < 500) {
           response.cookies.set("session", "", sessionCookieOptions(0));
           response.cookies.set("refresh_token", "", sessionCookieOptions(0));
         }
       }
     } else {
-      response = NextResponse.next();
+      response = forward();
     }
   } else {
-    response = NextResponse.next();
+    response = forward();
   }
 
   const protectedPage = pathname.startsWith("/admin") || pathname.startsWith("/dashboard") ||

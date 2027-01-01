@@ -1,5 +1,6 @@
 import { readJson } from "@/lib/requestBody";
 import { publicEvents } from "@/lib/publicEvents";
+import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
 import { dbInsert } from "@/lib/supabase-db";
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const hackathon = await dbInsert("hackathons", parsed.data as unknown as Record<string, unknown>);
+    alertAdmin("admin");
     return NextResponse.json(hackathon, { status: 201 });
   } catch {
     console.error("Request failed at /api/hackathons.");
