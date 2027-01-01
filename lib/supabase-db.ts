@@ -1,11 +1,12 @@
 import "server-only";
-import { supabaseHeaders } from "./supabase-headers";
+import { assertProductionServiceKey, supabaseHeaders } from "./supabase-headers";
 
 type Filter = string | number | boolean | null;
 
 function configuration() {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  assertProductionServiceKey(key);
   if (!url || !key) throw new Error("Supabase database configuration is missing.");
   return { url, key };
 }
@@ -13,11 +14,6 @@ function configuration() {
 function filterValue(value: Filter) {
   if (value === null) return "is.null";
   return `eq.${String(value)}`;
-}
-
-function queryFilter(value: Filter) {
-  if (typeof value === "string" && /^(eq|neq|gt|gte|lt|lte|like|ilike|is|in|not)\./.test(value)) return value;
-  return filterValue(value);
 }
 
 async function monitoredFetch(url: string, init: RequestInit) {
@@ -83,8 +79,14 @@ export async function dbInsert<T>(table: string, values: Record<string, unknown>
 }
 
 export async function dbUpdate<T>(table: string, filters: Record<string, Filter>, values: Record<string, unknown>) {
+  if (!Object.keys(filters).length) throw new Error("Update requires a record filter.");
   const params = new URLSearchParams();
-  for (const [column, value] of Object.entries(filters)) params.set(column, queryFilter(value));
+  for (const [column, value] of Object.entries(filters)) {
+    // Only the refund claim can request a multi-state match. Browser values
+    // and identifiers are always treated as literals.
+    const claim = table === "registration_payment_orders" && column === "status" && value === "in.(CREATED,FAILED)";
+    params.set(column, claim ? value : filterValue(value));
+  }
   const rows = await request<T[]>(`${encodeURIComponent(table)}?${params}`, {
     method: "PATCH",
     headers: { Prefer: "return=representation" },
@@ -116,7 +118,7 @@ export async function dbRpc<T>(name: string, args: Record<string, unknown>) {
 
 export async function dbCount(table: string, filters: Record<string, Filter> = {}) {
   const params = new URLSearchParams({ select: "id" });
-  for (const [column, value] of Object.entries(filters)) params.set(column, queryFilter(value));
+  for (const [column, value] of Object.entries(filters)) params.set(column, filterValue(value));
   const { url, key } = configuration();
   const response = await monitoredFetch(`${url}/rest/v1/${encodeURIComponent(table)}?${params}`, {
     headers: { ...supabaseHeaders(key), Prefer: "count=exact", Range: "0-0" },
@@ -125,7 +127,10 @@ export async function dbCount(table: string, filters: Record<string, Filter> = {
   if (!response.ok) throw new Error(`Supabase count request failed (${response.status}).`);
   const contentRange = response.headers.get("content-range");
   const count = contentRange?.split("/")[1];
-  return count && count !== "*" ? Number(count) : 0;
+  if (!count || !/^\d+$/.test(count) || !Number.isSafeInteger(Number(count))) {
+    throw new Error("Database count unavailable.");
+  }
+  return Number(count);
 }
 
 export function dbEq(value: Filter) {

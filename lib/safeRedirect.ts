@@ -6,7 +6,7 @@ export function safeRedirectPath(value: string | null): string {
 
   try {
     const target = new URL(value, INTERNAL_ORIGIN);
-    if (target.origin !== INTERNAL_ORIGIN) return "/dashboard";
+    if (target.origin !== INTERNAL_ORIGIN || !target.pathname.startsWith("/") || target.pathname.startsWith("//")) return "/dashboard";
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return "/dashboard";

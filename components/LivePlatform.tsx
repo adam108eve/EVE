@@ -15,7 +15,7 @@ export default function LivePlatform({ children, name, seconds }: {
     // Leave editors, checkout sessions and uploads alone.
     if (!/^\/(?:dashboard|admin(?:\/hackathons\/[^/]+)?|hackathons(?:\/[^/]+(?:\/leaderboard)?)?)?$/.test(path)) return;
     const refresh = () => {
-      if (document.visibilityState === "visible" && navigator.onLine && !document.querySelector("[data-checkout-busy]")) {
+      if (!document.querySelector("dialog[open]") && document.visibilityState === "visible" && navigator.onLine && !document.querySelector("[data-checkout-busy]")) {
         router.refresh();
       }
     };

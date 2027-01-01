@@ -1,4 +1,4 @@
-import { supabaseHeaders } from "./supabase-headers";
+import { assertProductionServiceKey, supabaseHeaders } from "./supabase-headers";
 
 export type SupabaseAuthUser = {
   app_metadata?: { test_signup?: boolean };
@@ -19,6 +19,7 @@ function config() {
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  assertProductionServiceKey(serviceKey);
   if (!url || !anonKey || !serviceKey) {
     throw new Error("SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY are required for Supabase Auth.");
   }
@@ -120,7 +121,7 @@ export async function createSupabaseUser(
 }
 
 export function testSignupsEnabled() {
-  return process.env.TEST_SIGNUPS === "true";
+  return process.env.NODE_ENV !== "production" && process.env.TEST_SIGNUPS === "true";
 }
 
 export function canUseIdentity(user: SupabaseAuthUser, role: string) {

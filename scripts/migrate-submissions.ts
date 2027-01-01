@@ -1,3 +1,4 @@
+import { verifyAndLink } from "./verify-migration";
 import { readFile } from "node:fs/promises";
 import { supabaseHeaders } from "../lib/supabase-headers";
 import path from "node:path";
@@ -20,7 +21,7 @@ async function main() {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!baseUrl || !key) throw new Error("Set Supabase server credentials before migrating files.");
-  const { deleteFile, getFileBuffer, uploadFile } = await import("../lib/storage");
+  const { getFileBuffer, uploadFile } = await import("../lib/storage");
   const apiUrl = baseUrl;
   const serviceKey = key;
   let moved = 0;
@@ -34,27 +35,20 @@ async function main() {
     const submissions = await response.json() as Array<{ id: string; zipPath: string; registration: { hackathonId: string } | null }>;
     for (const submission of submissions) {
       if (submission.zipPath.startsWith("supabase:") || !submission.registration) continue;
-      let newPath: string | undefined;
       try {
         const file = await getFileBuffer(submission.zipPath);
         const uploaded = await uploadFile(submission.registration.hackathonId, file, path.basename(submission.zipPath));
-        newPath = uploaded.relativePath;
-        const update = await fetch(`${apiUrl}/rest/v1/submissions?id=eq.${encodeURIComponent(submission.id)}`, {
-          method: "PATCH", headers: { ...supabaseHeaders(serviceKey), "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ zipPath: newPath }), cache: "no-store",
-        });
-        if (!update.ok) throw new Error(`Database update failed (${update.status}).`);
-        await deleteFile(submission.zipPath);
+        const newPath = uploaded.relativePath;
+        await verifyAndLink(apiUrl, serviceKey, submission, newPath, file, getFileBuffer);
         moved += 1;
-      } catch (error) {
-        if (newPath) await deleteFile(newPath);
+      } catch {
         failed += 1;
-        console.error(`Could not migrate submission ${submission.id}:`, error instanceof Error ? error.message : "unknown error");
+        console.error(`Could not confirm migration of submission ${submission.id}. Reconcile both copies before retrying.`);
       }
     }
     if (submissions.length < pageSize) break;
   }
-  console.log(`Moved ${moved} submission file(s); ${failed} failed.`);
+  console.log(`Verified and linked ${moved} submission file(s); ${failed} failed.`);
   if (failed) process.exitCode = 1;
 }
 

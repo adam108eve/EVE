@@ -1,0 +1,75 @@
+/* Shared Arena typography and illustrated event covers. */
+@font-face{
+  font-family:Fredoka;
+  src:url('/fonts/fredoka-latin.woff2') format('woff2');
+  font-weight:400;
+  font-display:swap;
+}
+h1:not(.font-serif),h2,h3,.monogram,.joined strong,.choices .spread strong{
+  font-family:Fredoka,var(--font-ui);
+  font-weight:400;
+  letter-spacing:-.012em;
+}
+.pitch h1{letter-spacing:-.022em}
+.eyeline{font-family:var(--font-ui);font-size:.82rem;letter-spacing:.06em}
+.choices .spread strong,.joined strong{font-size:1.14rem}
+.joined span,.joined small{color:var(--muted)}
+.joined{gap:3px}
+[data-scene="lookout"]{--scene:url('/arena-lookout.svg')}
+[data-scene="beacon"]{--scene:url('/arena-beacon.svg')}
+[data-scene="summit"]{--scene:url('/arena-summit.svg')}
+.print-art[data-scene],.choices .mini-art[data-scene]{
+  background:#201d22 var(--scene) 66% 60% / cover no-repeat;
+}
+.poster .print-art{height:clamp(150px,16vw,228px)}
+.brief .print-art{height:clamp(150px,16vw,242px)}
+.catalog a,.event-summary{overflow:hidden}
+:is(.catalog,.event-summary) .print-art{
+  margin:calc(-1 * var(--gutter)) calc(-1 * var(--gutter)) 18px;
+  height:clamp(126px,11vw,172px);
+}
+.empty::before{
+  content:"";
+  display:block;
+  margin:0 auto 22px;
+  width:min(100%,296px);
+  height:116px;
+  border-radius:var(--radius);
+  background:#221c30 url('/arena-summit.svg') 70% 60% / cover;
+}
+.awards .intro,.operations{
+  border-bottom:1px solid var(--line);
+  padding-bottom:20px;
+  margin-bottom:8px;
+}
+.operations{margin-bottom:24px}
+.operations h1{font-size:clamp(1.7rem,2.5vw,2.15rem)}
+.awards .intro::after{
+  content:"";
+  width:clamp(192px,23vw,316px);
+  height:102px;
+  background:url('/arena-beacon.svg') 66% 60% / cover;
+  border-radius:var(--radius);
+}
+.auth{gap:clamp(32px,6vw,96px);padding:54px 24px}
+.auth::before{
+  content:"";
+  width:min(40vw,530px);
+  height:clamp(490px,70vh,680px);
+  background:#201d22 url('/arena-lookout.svg') 68% center / cover;
+  border-radius:20px;
+}
+.auth .panel{background:transparent;border:0;padding:0;box-shadow:none}
+.auth .wordmark{margin-bottom:28px}
+.auth h1{font-size:clamp(1.8rem,3vw,2.25rem)}
+@media(max-width:840px){
+  .auth{flex-direction:column;gap:18px;padding:56px 20px 28px}
+  .auth::before{width:min(100%,448px);height:clamp(92px,26vw,144px);background-position:66% 64%;border-radius:var(--radius)}
+  .auth .wordmark{margin-bottom:12px}
+  .auth .text-center.mb-8{margin-bottom:20px}
+  .awards .intro::after{display:none}
+  .poster .print-art,.brief .print-art{height:clamp(128px,34vw,224px)}
+}
+@media(max-width:840px) and (max-height:700px){
+  .auth::before{display:none}
+}

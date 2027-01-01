@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -12,7 +13,7 @@ const editSchema = z.object({ site: platformSchema, revision: z.uuid().nullable(
 export async function PUT(req: NextRequest) {
   const user = await getSessionFromRequest(req);
   if (user?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  const result = editSchema.safeParse(await req.json().catch(() => null));
+  const result = editSchema.safeParse(await readJson(req));
   if (!result.success) {
     const issue = result.error.issues[0];
     return NextResponse.json({ error: issue.path.join(".") + " — " + issue.message }, { status: 400 });

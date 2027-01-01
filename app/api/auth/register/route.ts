@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { alertAdmin } from "@/lib/alerts";
 import { clientIp } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     let body: unknown;
     try {
-      body = await req.json();
+      body = await readJson(req, 8192);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }

@@ -14,6 +14,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 
   const { id: hackathonId, submissionId } = await params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId) || !/^[A-Za-z0-9_-]{1,128}$/.test(submissionId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
 
   const submission = await dbOne<{ zipPath: string }>("submissions", { id: submissionId }, "zipPath,registration:registrations(hackathonId)");
   if (!submission || (submission as unknown as { registration?: { hackathonId: string } }).registration?.hackathonId !== hackathonId) return NextResponse.json({ error: "Not found." }, { status: 404 });

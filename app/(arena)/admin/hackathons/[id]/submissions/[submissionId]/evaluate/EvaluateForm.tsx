@@ -49,15 +49,15 @@ export default function EvaluateForm({
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6">
-      <h2 className="text-white font-semibold mb-4">Score & Feedback</h2>
-      {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-4 text-sm">{error}</div>}
-      {success && <div className="bg-green-500/10 border border-green-500/30 text-green-400 rounded-lg px-4 py-3 mb-4 text-sm">Saved. Redirecting...</div>}
+      <h2 className="text-white font-semibold mb-4">Human evaluation</h2>
+      {error && <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-4 text-sm">{error}</div>}
+      {success && <div role="status" className="bg-green-500/10 border border-green-500/30 text-green-400 rounded-lg px-4 py-3 mb-4 text-sm">Saved. Redirecting...</div>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-1.5">Score (0–100)</label>
+          <label htmlFor="score" className="block text-sm font-medium text-gray-300 mb-1.5">Score (0–100)</label>
           <input
-            type="number"
+            id="score" type="number"
             min={0}
             max={100}
             step={0.01}
@@ -69,8 +69,8 @@ export default function EvaluateForm({
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-1.5">Feedback <span className="text-gray-500">(optional)</span></label>
-          <textarea
+          <label htmlFor="feedback" className="block text-sm font-medium text-gray-300 mb-1.5">Feedback <span className="text-gray-500">(optional)</span></label>
+          <textarea id="feedback" maxLength={2000}
             rows={4}
             value={feedback}
             onChange={e => setFeedback(e.target.value)}

@@ -1,83 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AdminHackathonActions({
-  hackathonId,
-  resultsPublished,
-}: {
-  hackathonId: string;
-  resultsPublished: boolean;
-}) {
+export default function AdminHackathonActions({ hackathonId, ready }: { hackathonId: string; ready: boolean }) {
+  const modal=useRef<HTMLDialogElement>(null);
   const router = useRouter();
-  const [published, setPublished] = useState(resultsPublished);
-  const [generating, setGenerating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [message, setMessage] = useState("");
-
-  async function handleGenerate() {
-    setGenerating(true);
-    setMessage("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function publish() {
+    if(busy || !ready) return;
+    modal.current?.close();
+    setBusy(true);
+    setError("");
     try {
-      const res = await fetch(`/api/admin/hackathons/${hackathonId}/generate-leaderboard`, { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) setMessage(`Error: ${data.error}`);
-      else setMessage(`Generated ${data.generated} filler entries (${data.real} real participants).`);
-      router.refresh();
-    } catch {
-      setMessage("Network error.");
-    } finally {
-      setGenerating(false);
-    }
-  }
-
-  async function handlePublish() {
-    setPublishing(true);
-    setMessage("");
-    try {
-      const res = await fetch(`/api/admin/hackathons/${hackathonId}/publish`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ publish: !published }),
+      const response = await fetch(`/api/admin/hackathons/${hackathonId}/publish`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ publish: true }),
       });
-      const data = await res.json();
-      if (!res.ok) setMessage(`Error: ${data.error}`);
-      else {
-        setPublished(data.resultsPublished);
-        setMessage(data.resultsPublished ? "Results published." : "Results unpublished.");
-      }
+      const result = await response.json();
+      if (!response.ok) setError(result.error ?? "Publication failed.");
       router.refresh();
     } catch {
-      setMessage("Network error.");
+      setError("Publication unconfirmed. Refresh to check the results.");
     } finally {
-      setPublishing(false);
+      setBusy(false);
     }
   }
-
-  return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-2">
-        <button
-          onClick={handleGenerate}
-          disabled={generating}
-          className="bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 text-sm px-4 py-2 rounded-lg transition-colors"
-        >
-          {generating ? "Generating..." : "Generate Leaderboard"}
-        </button>
-        <button
-          onClick={handlePublish}
-          disabled={publishing}
-          className={`text-sm px-4 py-2 rounded-lg transition-colors disabled:opacity-50 ${
-            published
-              ? "bg-red-600/30 hover:bg-red-600/50 text-red-300 border border-red-500/30"
-              : "bg-green-600 hover:bg-green-500 text-white"
-          }`}
-        >
-          {publishing ? "..." : published ? "Unpublish Results" : "Publish Results"}
-        </button>
+  return <div className="max-w-sm">
+    <dialog className="commands panel" ref={modal} aria-labelledby="confirm-publication">
+      <h2 id="confirm-publication">Publish final results?</h2>
+      <p>Publishing locks all scores and releases each participant’s private result. This cannot be undone. No money moves.</p>
+      <div className="cluster mt-5">
+        <button onClick={()=>modal.current?.close()}>Cancel</button>
+        <button className="btn" onClick={publish}>Confirm publication</button>
       </div>
-      {message && <p className="text-xs text-gray-400">{message}</p>}
-    </div>
-  );
+    </dialog>
+    <button onClick={()=>modal.current?.showModal()} disabled={!ready || busy}
+      className="rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+      {busy ? "Publishing…" : "Publish final results"}
+    </button>
+    {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
+  </div>;
 }

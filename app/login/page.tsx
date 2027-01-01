@@ -1,5 +1,7 @@
 "use client";
 
+import { Brand } from "@/components/UI";
+import { ThemeToggle } from "@/components/Controls";
 import { useBrand } from "@/components/LivePlatform";
 
 import { useState, Suspense } from "react";
@@ -19,6 +21,7 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -29,7 +32,7 @@ function LoginForm() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Login failed.");
+        setError(typeof data.error==="string"?data.error:"Check your email and password.");
       } else {
         router.push(redirect);
         router.refresh();
@@ -42,29 +45,25 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
+    <main id="main" tabIndex={-1} className="auth min-h-screen flex items-center justify-center px-4"><ThemeToggle/>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center">
-              <span className="text-stone-950 font-bold">{brand.charAt(0).toUpperCase()}</span>
-            </div>
-          </Link>
+          <Brand name={brand}/>
           <h1 className="text-3xl font-bold text-white">Welcome back</h1>
           <p className="text-gray-400 mt-2">Sign in to your account</p>
         </div>
 
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8">
+        <div className="panel p-8">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-6 text-sm">
+            <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-lg px-4 py-3 mb-6 text-sm">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
-              <input
+              <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
+              <input id="email" autoComplete="email" maxLength={254}
                 type="email"
                 required
                 value={form.email}
@@ -74,8 +73,8 @@ function LoginForm() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
-              <input
+              <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
+              <input id="password" autoComplete="current-password"
                 type="password"
                 required
                 value={form.password}
@@ -97,13 +96,13 @@ function LoginForm() {
 
           <p className="text-center text-gray-400 text-sm mt-6">
             Don&apos;t have an account?{" "}
-            <Link href="/register" className="text-amber-400 hover:text-amber-300 font-medium">
+            <Link href={"/register?redirect="+encodeURIComponent(redirect)} className="text-amber-400 hover:text-amber-300 font-medium">
               Create one
             </Link>
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

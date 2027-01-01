@@ -20,13 +20,14 @@ export default async function EditHackathonPage({ params }: Props) {
         isEdit
         initialData={{
           id: hackathon.id,
+          isPilot: hackathon.isPilot,
           title: hackathon.title,
           description: hackathon.description,
           rules: hackathon.rules,
           startAt: hackathon.startAt,
           endAt: hackathon.endAt,
           status: hackathon.status,
-          totalSlots: hackathon.totalSlots,
+          prizePoolPaise: hackathon.prizePoolPaise,
           maxRealParticipants: hackathon.maxRealParticipants,
           registrationFeePaise: hackathon.registrationFeePaise,
         }}

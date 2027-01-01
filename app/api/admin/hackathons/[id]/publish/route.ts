@@ -1,34 +1,29 @@
+import { readJson } from "@/lib/requestBody";
 import { alertAdmin } from "@/lib/alerts";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { dbOne, dbUpdate } from "@/lib/supabase-db";
+import { dbRpc } from "@/lib/supabase-db";
 import { z } from "zod";
 
-type Params = { params: Promise<{ id: string }> };
+const publication = z.object({ publish: z.literal(true) }).strict();
 
-// PUT /api/admin/hackathons/[id]/publish
-export async function PUT(req: NextRequest, { params }: Params) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSessionFromRequest(req);
-  if (!session || session.role !== "ADMIN") {
-    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  }
+  if (session?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden." }, { status: 403 });
 
-  const { id: hackathonId } = await params;
-  let body: unknown;
+  const { id } = await params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !publication.safeParse(await readJson(req)).success) {
+    return NextResponse.json({ error: "Invalid publication request." }, { status: 400 });
+  }
   try {
-    body = await req.json();
+    const result = await dbRpc<{ resultsPublished?: boolean; error?: string }>("publish_human_results", {
+      p_event: id, p_admin: session.sub,
+    });
+    if (result.error) return NextResponse.json({ error: result.error }, { status: result.error === "Forbidden" ? 403 : 409 });
+    if (result.resultsPublished !== true) throw new Error("Missing publication confirmation");
+    alertAdmin("admin");
+    return NextResponse.json(result);
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return NextResponse.json({ error: "Publication unconfirmed. Refresh to check the results." }, { status: 503 });
   }
-  const parsed = z.object({ publish: z.boolean() }).safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "publish must be a boolean." }, { status: 400 });
-
-  const existing = await dbOne<{ id: string }>("hackathons", { id: hackathonId }, "id");
-  if (!existing) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
-
-  const [hackathon] = await dbUpdate<{ resultsPublished: boolean }>("hackathons", { id: hackathonId }, { resultsPublished: parsed.data.publish, updatedAt: new Date().toISOString() });
-  if (!hackathon) return NextResponse.json({ error: "Hackathon not found." }, { status: 404 });
-
-  alertAdmin("admin");
-  return NextResponse.json({ resultsPublished: hackathon.resultsPublished });
 }

@@ -5,13 +5,13 @@ import { awardFor, type Platform } from "./platform";
 
 export async function participantAward(site: Platform, event: { id: string; resultsPublished: boolean }, registrationId: string) {
   if (!event.resultsPublished) return null;
-  return awardFor(site, event, registrationId, await rankedParticipants(event.id));
+  return awardFor(site, event, registrationId, await rankedParticipants(event.id, registrationId));
 }
 
-export function rankedParticipants(eventId: string) {
+export function rankedParticipants(eventId: string, ownId?: string) {
   return dbSelect<LeaderboardRow>("leaderboard_entries", {
-    select: "registrationId,rank,score,isPlaceholder", hackathonId: "eq." + eventId,
-    registrationId: "not.is.null", isPlaceholder: "eq.false",
+    select: "registrationId,rank,place,prizePaise,score,isPlaceholder", hackathonId: "eq." + eventId,
+    prizePaise: "not.is.null", registrationId: ownId ? "eq." + ownId : "not.is.null", isPlaceholder: "eq.false",
   });
 }
 
@@ -32,9 +32,9 @@ export async function dashboardAwards(registrations: RankedRegistration[]) {
   const batches = [];
   for (let i = 0; i < published.length; i += 8) {
     batches.push(dbSelect<LeaderboardRow>("leaderboard_entries", {
-      select: "hackathonId,registrationId,rank,score,isPlaceholder",
+      select: "hackathonId,registrationId,rank,place,prizePaise,score,isPlaceholder",
       hackathonId: dbIn(published.slice(i, i + 8).map(r => r.hackathon.id)),
-      registrationId: "not.is.null", isPlaceholder: "eq.false",
+      prizePaise: "not.is.null", registrationId: dbIn(published.slice(i, i + 8).map(r => r.id)), isPlaceholder: "eq.false",
     }));
   }
   const rows = (await Promise.all(batches)).flat();

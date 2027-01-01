@@ -2,7 +2,8 @@
 
 import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useState, useTransition } from "react";
 
 type RazorpayResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 type RazorpayOptions = {
@@ -38,6 +39,9 @@ export default function RegisterButton({
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [expired,setExpired]=useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [error, setError] = useState("");
   const [checkoutReady, setCheckoutReady] = useState(false);
 
@@ -47,19 +51,23 @@ export default function RegisterButton({
   }
 
   async function handleRegister() {
+    if (loading || pending || unconfirmed) return;
     setLoading(true);
     setError("");
     try {
       if (registrationFeePaise === 0) {
         const response = await fetch(`/api/hackathons/${hackathonId}/register`, { method: "POST" });
+        if(response.status===401){setExpired(true);setLoading(false);return;}
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Registration failed.");
-        router.refresh();
+        startTransition(()=>router.refresh());
+        setLoading(false);
         return;
       }
 
       if (!checkoutReady || !window.Razorpay) throw new Error("Payment checkout is still loading. Try again in a moment.");
       const orderResponse = await fetch(`/api/hackathons/${hackathonId}/payment-order`, { method: "POST" });
+      if(orderResponse.status===401){setExpired(true);setLoading(false);return;}
       const order = await orderResponse.json();
       if (!orderResponse.ok) throw new Error(order.error ?? "Could not start payment.");
 
@@ -82,10 +90,12 @@ export default function RegisterButton({
             });
             const result = await verifyResponse.json();
             if (!verifyResponse.ok) {
+              setUnconfirmed(true);
               setError(result.error ?? "Check your dashboard before attempting another payment.");
             }
-            router.refresh();
+            startTransition(()=>router.refresh());
           } catch {
+            setUnconfirmed(true);
             setError("Payment confirmation was interrupted. Check your dashboard before paying again.");
           } finally {
             setLoading(false);
@@ -105,11 +115,11 @@ export default function RegisterButton({
   }
 
   return (
-    <div className="text-right" data-checkout-busy={loading ? "true" : undefined}>
+    <div className="stack" data-checkout-busy={loading || pending ? "true" : undefined}>
       {registrationFeePaise > 0 && paymentMode === "test" && (
-        <p className="mb-2 text-xs text-amber-300">Test checkout · No real money will be charged</p>
+        <p className="mb-2 text-xs text-amber-300">Test checkout · No real charge. Starting checkout does not reserve a place.</p>
       )}
-      {registrationFeePaise > 0 && (
+      {registrationFeePaise > 0 && paymentMode === "test" && (
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
           strategy="afterInteractive"
@@ -117,14 +127,14 @@ export default function RegisterButton({
           onError={() => setError("Could not load Razorpay checkout.")}
         />
       )}
-      {error && <p className="text-red-400 text-xs mb-1 max-w-xs">{error}</p>}
-      <button
+      {error && <p role="alert" className="text-red-400 text-xs mb-1 max-w-xs">{error}</p>}
+      {expired ? <Link className="btn secondary" href={"/login?redirect="+encodeURIComponent("/hackathons/"+hackathonId)}>Session expired · Sign in again</Link> : unconfirmed ? <Link className="btn secondary" href="/dashboard#hackathons">Check my registrations</Link> : <button
         onClick={handleRegister}
-        disabled={loading || (registrationFeePaise > 0 && !checkoutReady)}
+        disabled={loading || pending || (registrationFeePaise > 0 && !checkoutReady)}
         className="bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 text-sm px-6 py-1.5 rounded-lg font-medium transition-colors"
       >
-        {loading ? "Processing..." : registrationFeePaise > 0 ? `Pay ₹${(registrationFeePaise / 100).toFixed(2)} & Register` : "Register Now"}
-      </button>
+        {loading || pending ? "Processing..." : registrationFeePaise > 0 && paymentMode !== "test" ? "Test checkout unavailable" : registrationFeePaise > 0 ? `Test payment ₹${(registrationFeePaise / 100).toFixed(2)} & Register` : "Register Now"}
+      </button>}
     </div>
   );
 }

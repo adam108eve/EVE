@@ -18,7 +18,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const ip = clientIp(req.headers);
-  const { allowed } = await rateLimit(`upload:${ip}`, 10, 60 * 1000);
+  const limits = await Promise.all([
+    rateLimit("upload:ip:" + ip, 10, 60 * 1000),
+    rateLimit("upload:user:" + session.sub, 10, 60 * 1000),
+  ]);
+  const allowed = limits.every(limit => limit.allowed);
   if (!allowed) alertAdmin("blocked");
   if (!allowed) return NextResponse.json({ error: "Too many uploads. Wait a minute." }, { status: 429 });
 
@@ -26,6 +30,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!release) return NextResponse.json({ error: "Upload busy. Retry shortly." }, { status: 429 });
   try {
     const { id: hackathonId } = await params;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
 
     // Check registered
     const registration = await dbOne<{ id: string; hackathon: Schedule; submission: { zipPath: string } | null }>(
@@ -96,7 +101,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
     let submission;
     try {
-      submission = await dbUpsert("submissions", {
+      submission = await dbUpsert<{ id: string; submittedAt: string }>("submissions", {
           registrationId: registration.id,
           title: parsed.data.title,
           description: parsed.data.description,
@@ -107,6 +112,7 @@ export async function POST(req: NextRequest, { params }: Params) {
           adminFeedback: null,
           submittedAt: new Date().toISOString(),
         }, ["registrationId"]);
+      if (submission.length !== 1) throw new Error("Submission write not confirmed.");
     } catch (error) {
       // A network timeout may arrive after commit. Only delete on a confirmed rejection.
       if (error && typeof error === "object" && "status" in error && Number(error.status) < 500) {
@@ -124,7 +130,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       await deleteFile(registration.submission.zipPath);
     }
 
-    return NextResponse.json(submission, { status: 201 });
+    return NextResponse.json(submission.map(({ id, submittedAt }) => ({ id, submittedAt })),  { status: 201 });
   } catch (error) {
     if (error instanceof BodyError) return NextResponse.json({ error: "Upload rejected." }, { status: error.status });
     console.error("Submission failed");
@@ -138,8 +144,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const { id: hackathonId } = await params;
-  const registration = await dbOne<{ submission: unknown | null }>("registrations", { userId: session.sub, hackathonId }, "submission:submissions(*)");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(hackathonId)) return NextResponse.json({ error: "Invalid identifier." }, { status: 400 });
+  const registration = await dbOne<{ submission: unknown | null }>("registrations", { userId: session.sub, hackathonId }, "submission:submissions(id,title,description,repoUrl,zipSize,submittedAt)");
 
   if (!registration) return NextResponse.json({ error: "Not registered." }, { status: 404 });
-  return NextResponse.json({ submission: registration.submission });
+  return NextResponse.json({ submission: registration.submission }, { headers: { "Cache-Control": "private, no-store" } });
 }

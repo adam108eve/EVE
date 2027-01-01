@@ -1,3 +1,5 @@
+import FilterRows from "@/components/FilterRows";
+import { ist } from "@/lib/eventDisplay";
 import { rankedParticipants } from "@/lib/awards";
 import { loadPlatform } from "@/lib/platformStore";
 import { awardFor, rupees } from "@/lib/platform";
@@ -16,6 +18,7 @@ export default async function AdminHackathonPage({ params }: Props) {
   if (!session || session.role !== "ADMIN") redirect("/login");
 
   const { id } = await params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) notFound();
   const [row] = await dbSelect<Omit<HackathonRow, "registrations"> & { registrations: Array<RegistrationRow & { user: NonNullable<RegistrationRow["user"]>; submission: SubmissionRow | null }> }>("hackathons", {
     select: "*,registrations:registrations(*,user:users(id,name,email,college),submission:submissions(*))",
     id: `eq.${id}`, "registrations.order": "createdAt.asc", limit: "1",
@@ -26,10 +29,12 @@ export default async function AdminHackathonPage({ params }: Props) {
   const [{ site }, entries] = await Promise.all([loadPlatform(), hackathon.resultsPublished ? rankedParticipants(id) : []]);
 
 
+  const submissions = hackathon.registrations.flatMap(r => r.submission ? [r.submission] : []);
+  const reviewed = submissions.filter(s => s.score !== null).length;
   return (
     <div className="flex flex-col">
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
+      <main id="main" tabIndex={-1} className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 w-full">
         <div className="mb-6">
           <Link href="/admin" className="text-gray-500 hover:text-gray-300 text-sm">← Admin Panel</Link>
           <div className="flex items-start justify-between mt-2 flex-wrap gap-4">
@@ -42,27 +47,37 @@ export default async function AdminHackathonPage({ params }: Props) {
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <Link href={`/admin/hackathons/${id}/edit`} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm px-4 py-2 rounded-lg transition-colors">Edit</Link>
-              <Link href={`/admin/hackathons/${id}/rankings`} className="bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm px-4 py-2 rounded-lg transition-colors">Rank Assignment</Link>
-              <Link href={"/admin/settings?event=" + encodeURIComponent(id)} className="rounded-lg bg-gray-800 px-4 py-2 text-sm text-amber-400">Prizes</Link>
-              <AdminHackathonActions
-                hackathonId={id}
-                resultsPublished={hackathon.resultsPublished}
-              />
+              {!hackathon.resultsPublished && <>
+                <Link href={`/admin/hackathons/${id}/edit`} className="rounded-lg bg-gray-800 px-4 py-2 text-sm">Edit event</Link>
+                <AdminHackathonActions hackathonId={id} ready={eventStatus(hackathon) === "ENDED" &&
+                  submissions.length > 0 && reviewed === submissions.length} />
+              </>}
             </div>
           </div>
         </div>
 
-        {/* Participants & Submissions */}
+        <section className="mb-6 space-y-2 rounded-xl border border-gray-800 p-5 text-sm">
+          <h2 className="text-lg font-semibold">Human judging · {reviewed}/{submissions.length} reviewed</h2>
+          {!!submissions.length&&<progress className="w-full" aria-label="Reviews complete" value={reviewed} max={submissions.length}/>}
+          <p>Closes {ist(hackathon.endAt)}</p>
+          <p>Test pool {rupees(hackathon.prizePoolPaise / 100)} · No transfers</p>
+          <p>After closing, grade every submission. Only entrants who submitted can rank.
+            The top 80% share the pool equally, rounded down to at least one winner, including cutoff ties.</p>
+          {hackathon.resultsPublished && !entries.length && <p>Historical results require review.</p>}
+        </section>
         <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-800">
-            <h2 className="text-white font-semibold">Participants & Submissions</h2>
+            <h2 className="text-white font-semibold">Participants &amp; submissions</h2>
+            <p className="muted text-sm mt-2">Treat ZIP files as untrusted. Use a witnessed demo for review. Do not open or execute archives on a reviewer workstation.</p>
           </div>
 
           {hackathon.registrations.length === 0 ? (
             <div className="px-6 py-12 text-center text-gray-500">No participants yet.</div>
           ) : (
-            <div className="divide-y divide-gray-800">
+            <FilterRows label="Search people and projects" rows={hackathon.registrations.map(r=>({
+              text:[r.user.name,r.user.email,r.submission?.title].join(" "),
+              state:!r.submission?"No submission":r.submission.score===null?"Needs review":"Reviewed",
+            }))}>
               {hackathon.registrations.map((reg) => {
                 const award = awardFor(site, hackathon, reg.id, entries);
                 return (
@@ -74,7 +89,7 @@ export default async function AdminHackathonPage({ params }: Props) {
                       {award && <p className="mt-1 text-sm text-amber-400">
                         Rank #{award.rank}
                         {award.earned && " · " + site.badge}
-                        {award.amount ? " · " + rupees(award.amount) : ""}
+                        {award.amount ? " · Test prize " + rupees(award.amount) : ""}
                         {award.reward && " · " + award.reward}
                       </p>}
                     </div>
@@ -87,12 +102,12 @@ export default async function AdminHackathonPage({ params }: Props) {
                         >
                           Download ZIP
                         </a>
-                        <Link
+                        {!hackathon.resultsPublished && <Link
                           href={`/admin/hackathons/${id}/submissions/${reg.submission.id}/evaluate`}
                           className="bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs px-3 py-1.5 rounded-lg transition-colors"
                         >
                           Evaluate
-                        </Link>
+                        </Link>}
                       </div>
                     ) : (
                       <span className="text-gray-500 text-sm">No submission</span>
@@ -108,9 +123,9 @@ export default async function AdminHackathonPage({ params }: Props) {
                           {reg.submission.repoUrl}
                         </a>
                       )}
-                      <div className="flex items-center gap-4 mt-2 text-gray-500 text-xs">
+                      <div className="flex flex-wrap items-center gap-4 mt-2 text-gray-500 text-xs">
                         <span>Size: {(reg.submission.zipSize / 1024 / 1024).toFixed(2)} MB</span>
-                        <span>Submitted: {new Date(reg.submission.submittedAt).toLocaleString()}</span>
+                        <span>Submitted: {ist(reg.submission.submittedAt)}</span>
                         {reg.submission.score !== null && (
                           <span className="text-amber-400 font-semibold">Score: {reg.submission.score}/100</span>
                         )}
@@ -123,7 +138,7 @@ export default async function AdminHackathonPage({ params }: Props) {
                 </div>
                 );
               })}
-            </div>
+            </FilterRows>
           )}
         </div>
       </main>

@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/requestBody";
 import { alertAdmin } from "@/lib/alerts";
 import { clientIp } from "@/lib/limits";
 import { NextRequest, NextResponse } from "next/server";
@@ -47,9 +48,13 @@ export async function POST(req: NextRequest) {
       alertAdmin("blocked");
       return NextResponse.json({ error: "Too many login attempts. Try again in a minute." }, { status: 429 });
     }
-    const parsed = loginSchema.safeParse(await req.json().catch(() => null));
+    const parsed = loginSchema.safeParse(await readJson(req, 8192));
     if (!parsed.success) return NextResponse.json({ error: "Invalid credentials." }, { status: 400 });
     const { email, password } = parsed.data;
+    const account = await rateLimit("login:account:" + email, 10, 60 * 1000);
+    if (!account.allowed) {
+      return NextResponse.json({ error: "Too many login attempts. Try again in a minute." }, { status: 429, headers: { "Retry-After": "60" } });
+    }
     let authSession: SupabaseAuthSession;
     try {
       authSession = await signInWithSupabase(email, password);

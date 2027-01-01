@@ -1,5 +1,10 @@
-export default function Icon({ name, className = "" }: { name: "grid" | "settings" | "bell" | "menu" | "home" | "layers" | "trophy" | "upload" | "arrow" | "spark" | "calendar" | "check" | "clock"; className?: string }) {
+export default function Icon({ name, className = "" }: { name: "search" | "list" | "profile" | "moon" | "sun" | "grid" | "settings" | "bell" | "menu" | "home" | "layers" | "trophy" | "upload" | "arrow" | "spark" | "calendar" | "check" | "clock"; className?: string }) {
   const paths: Record<typeof name, React.ReactNode> = {
+    search: <><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></>,
+    list: <path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/>,
+    profile: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2"/></>,
+    moon: <path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></>,
     grid: <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />,
     settings: <path d="M3 7h4m4 0h10M7 5h4v4H7zM3 17h10m4 0h4m-8-2h4v4h-4z" />,
     bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4" />,

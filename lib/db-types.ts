@@ -6,8 +6,10 @@ export type HackathonRow = {
   startAt: string;
   endAt: string;
   status: "UPCOMING" | "LIVE" | "ENDED";
+  isPilot: boolean;
   totalSlots: number;
   maxRealParticipants: number;
+  prizePoolPaise: number;
   registrationFeePaise: number;
   resultsPublished: boolean;
   createdAt: string;
@@ -50,6 +52,8 @@ export type LeaderboardRow = {
   id: string;
   hackathonId: string;
   rank: number;
+  place: number;
+  prizePaise: number;
   registrationId: string | null;
   displayName: string;
   score: number;

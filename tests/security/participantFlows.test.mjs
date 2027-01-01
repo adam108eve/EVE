@@ -18,7 +18,8 @@ const hooks = registerHooks({
 });
 const { POST: register } = await import("../../app/api/auth/register/route.ts");
 const { POST: login } = await import("../../app/api/auth/login/route.ts");
-const { POST: submit } = await import("../../app/api/hackathons/[id]/submit/route.ts");
+const { GET: registrationStatus } = await import("../../app/api/hackathons/[id]/register/route.ts");
+const { GET: ownSubmission, POST: submit } = await import("../../app/api/hackathons/[id]/submit/route.ts");
 const { POST: order } = await import("../../app/api/hackathons/[id]/payment-order/route.ts");
 const { stagedKey } = await import("../../lib/storage.ts");
 const { POST: verify } = await import("../../app/api/hackathons/[id]/verify-payment/route.ts");
@@ -30,6 +31,12 @@ const { resolveDashboard } = await import("../../lib/auth.ts");
 const { reconcileOrder, reconcilePayments } = await import("../../lib/reconcilePayments.ts");
 const { completePaidRegistration } = await import("../../lib/registrationPayments.ts");
 const { GET: cron, POST: reconcile } = await import("../../app/api/admin/reconcile-payments/route.ts");
+const { PUT: publish } = await import("../../app/api/admin/hackathons/[id]/publish/route.ts");
+const { GET: board } = await import("../../app/api/hackathons/[id]/leaderboard/route.ts");
+const { GET: listEvents } = await import("../../app/api/hackathons/route.ts");
+const { GET: detail } = await import("../../app/api/hackathons/[id]/route.ts");
+const { GET: roster } = await import("../../app/api/admin/hackathons/[id]/registrations/route.ts");
+const { dbUpdate, dbCount } = await import("../../lib/supabase-db.ts");
 const { recordAlert, readAlerts } = await import("../../lib/alerts.ts");
 hooks.deregister();
 
@@ -38,9 +45,9 @@ const input = { name: "Test Participant", email, password: "example-password" };
 const user = { id: "identity", email, app_metadata: { test_signup: true } };
 const session = { user, access_token: "access", refresh_token: "refresh" };
 const profile = { id: "profile", email, role: "USER", authUserId: user.id };
-const request = () => new Request("https://app.invalid/", { method: "POST", body: JSON.stringify(input) });
+const request = (body = input) => new Request("https://app.invalid/", { method: "POST", body: JSON.stringify(body) });
 const params = { params: Promise.resolve({ id: "event" }) };
-const authenticated = () => Object.assign(request(), { cookies: { get: () => ({ value: "access" }) } });
+const authenticated = (body) => Object.assign(request(body), { cookies: { get: () => ({ value: "access" }) } });
 
 function mockProvider(t, responses, identity = user) {
   Object.assign(process.env, {
@@ -115,6 +122,7 @@ test("an email match with the wrong legacy password never links an administrator
   const legacy = { ...profile, role: "ADMIN", authUserId: null, passwordHash: await bcrypt.hash("original-password", 4) };
   const calls = mockProvider(t, [["/auth/v1/token", { ...session, user: { id: user.id, email } }], ["/rest/v1/users", [legacy]]]);
   assert.equal((await login(request())).status, 401);
+  assert.equal(calls.filter(c => c.path.endsWith("consume_rate_limit")).length,2);
   assert.equal(calls.some((call) => call.method === "PATCH"), false);
 });
 
@@ -171,7 +179,7 @@ function paymentSetup(t, responses) {
   return calls;
 }
 
-const paidEvent = { ...event, endAt: "2099-01-01T00:00:00Z", registrationFeePaise: 5000, maxRealParticipants: 5 };
+const paidEvent = { ...event, prizePoolPaise: 20000, endAt: "2099-01-01T00:00:00Z", registrationFeePaise: 5000, maxRealParticipants: 5 };
 const payment = { id: "pay_example", order_id: "order_example", amount: 5000, currency: "INR", status: "captured" };
 const attempt = { paymentMode: "test", orderId: payment.order_id, amountPaise: 5000, currency: "INR", event: paidEvent, status: "CREATED" };
 const signature = (body, key) => createHmac("sha256", key).update(body).digest("hex");
@@ -211,8 +219,7 @@ test("a signed checkout registers only after Razorpay confirms capture", async (
     ["/v1/payments/pay_example", payment], ["/rest/v1/registration_payment_orders", [attempt]],
     ["/rest/v1/rpc/complete_paid_registration", { ok: true, registration: { id: "seat" } }],
   ]);
-  const req = authenticated();
-  req.json = async () => ({
+  const req = authenticated({
     razorpay_order_id: payment.order_id, razorpay_payment_id: payment.id,
     razorpay_signature: signature(payment.order_id + "|" + payment.id, process.env.RAZORPAY_KEY_SECRET),
   });
@@ -240,7 +247,7 @@ test("signed capture webhook recovers a closed browser and ignores duplicate del
   assert.equal(calls.filter((call) => call.path.endsWith("complete_paid_registration")).length, 1);
 });
 
-const siteRequest = (revision = null) => Object.assign(authenticated(), { json: async () => ({ site: defaults, revision }) });
+const siteRequest = (revision = null) => authenticated({ site: defaults, revision });
 const adminRow = ["/rest/v1/users", [{ ...profile, role: "ADMIN" }]];
 
 test("platform settings reject ordinary accounts and test identities with elevated profiles", async t => {
@@ -299,6 +306,7 @@ test("dashboard batches published events and keeps scores isolated by event", as
   })));
   assert.equal(calls.length,1);
   assert.equal(calls[0].query.get("hackathonId"),'in.("one","two")');
+  assert.equal(calls[0].query.get("registrationId"),'in.("a","b")');
   assert.deepEqual(calculate(defaults).map(r=>r.award.percent),[0,0]);
 });
 
@@ -386,6 +394,147 @@ for (const claimed of [true, false]) {
   });
 }
 
+test("publication uses the current admin identity and accepts no client rankings", async t => {
+  const admin = { ...profile, role: "ADMIN" };
+  const calls = mockProvider(t, [
+    ["/rest/v1/users", [profile]], ["/rest/v1/users", [admin]], ["/rest/v1/users", [admin]],
+    ["/rest/v1/users", [admin]], ["/rest/v1/rpc/publish_human_results", {resultsPublished:true}],
+  ], {id:user.id,email});
+  const req = (body) => Object.assign(new Request("https://app.invalid/", {method:"PUT",body:JSON.stringify(body)}), {cookies: authenticated().cookies});
+  assert.equal((await publish(req({publish:true}),params)).status,403);
+  assert.equal((await publish(req({publish:true,assignments:[]}),params)).status,400);
+  assert.equal((await publish(req({publish:false}),params)).status,400);
+  assert.equal((await publish(req({publish:true}),params)).status,200);
+  assert.deepEqual(calls.at(-1).body,{p_event:"event",p_admin:profile.id});
+});
+
+test("admin board excludes simulations, legacy results and private identifiers", async t => {
+  const calls = mockProvider(t, [adminRow,
+    ["/rest/v1/hackathons", [{resultsPublished:true}]], ["/rest/v1/leaderboard_entries", []],
+  ], { id: user.id, email });
+  assert.equal((await board(authenticated(),params)).status,200);
+  const query = calls.at(-1).query;
+  assert.equal(query.get("registrationId"),"not.is.null");
+  assert.equal(query.get("isPlaceholder"),"eq.false");
+  assert.equal(query.get("prizePaise"),"not.is.null");
+  assert.doesNotMatch(query.get("select"), /registrationId|publishedBy/);
+});
+
+test("frozen prize and shared place ignore mutable settings and old three-rank amounts", () => {
+  const entries = Array.from({length:5},(_,i)=>({registrationId:String(i),rank:i+1,place:i<2?1:i+1,
+    score:i<2?100:90-i,isPlaceholder:false,prizePaise:i<4?1251:0}));
+  const site = {...defaults,threshold:100,prizes:[{eventId:"event",amounts:[9999,0,0],reward:"old"}]};
+  const event = {id:"event",resultsPublished:true};
+  assert.equal(awardFor(site,event,"1",entries).rank,1);
+  assert.equal(awardFor(site,event,"3",entries).amount,12.51);
+  assert.equal(awardFor(site,event,"3",entries).earned,true);
+  assert.equal(awardFor(site,event,"4",entries).earned,false);
+});
+
+test("test checkout refuses a paid event missing a pool", async t => {
+  const calls = paymentSetup(t, [
+    ["/rest/v1/users",[profile]], ["/rest/v1/hackathons",[{...paidEvent,prizePoolPaise:0}]],
+    ["/rest/v1/registrations",[]], ["/rest/v1/registrations",Response.json([],{headers:{"Content-Range":"*/0"}})],
+  ]);
+  assert.equal((await order(authenticated(),params)).status,409);
+  assert.equal(calls.some(c=>c.path==="/v1/orders"),false);
+});
+
+test("production rejects legacy service credentials and test identities", async () => {
+  const {assertProductionServiceKey} = await import("../../lib/supabase-headers.ts");
+  const previous = {...process.env};
+  try {
+    process.env.NODE_ENV="production";
+    process.env.TEST_SIGNUPS="true";
+    assert.equal(canUseIdentity(user,"USER"),false);
+    assert.throws(()=>assertProductionServiceKey("legacy"));
+    assert.throws(()=>assertProductionServiceKey(undefined));
+    assert.doesNotThrow(()=>assertProductionServiceKey("sb_secret_"+randomUUID()));
+  } finally {
+    for (const key of ["NODE_ENV","TEST_SIGNUPS"]) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key]=previous[key];
+    }
+  }
+});
+
+test("public event projections exclude seat counts, pilot flag and prize pool", async t => {
+  const row = { ...paidEvent, totalSlots: 5, isPilot: true, registrations: [{count: 3}], _count: { registrations: 3 } };
+  mockProvider(t, [["/rest/v1/hackathons",[row]], ["/rest/v1/hackathons",[row]], ["/rest/v1/announcements",[]]]);
+  for (const dto of [(await (await listEvents(request())).json())[0], await (await detail(request(), params)).json()]) {
+    assert.equal(dto.hasPrizes,true);
+    assert.equal(dto.registrationFeePaise,5000);
+    for (const field of ["totalSlots","maxRealParticipants","registrations","_count","isPilot","prizePoolPaise"]) {
+      assert.equal(Object.hasOwn(dto,field),false);
+    }
+  }
+});
+
+test("guests and participants cannot read standings or rosters", async t => {
+  const calls = mockProvider(t, [["/rest/v1/users",[profile]],["/rest/v1/users",[profile]]]);
+  for (const get of [board,roster]) {
+    assert.equal((await get(Object.assign(request(),{cookies:{get:()=>undefined}}),params)).status,403);
+    assert.equal((await get(authenticated(),params)).status,403);
+  }
+  assert.equal(calls.length,4);
+});
+
+test("updates treat operator-like IDs as literals and missing counts fail closed", async t => {
+  const calls = mockProvider(t,[["/rest/v1/hackathons",[]],["/rest/v1/registrations",[]]]);
+  await dbUpdate("hackathons",{id:"neq.other"},{title:"Local fixture"});
+  assert.equal(calls[0].query.get("id"),"eq.neq.other");
+  await assert.rejects(dbCount("registrations"),/count unavailable/);
+});
+
+test("webhooks reject oversized or malformed data and retry unknown captures", async t => {
+  const calls = paymentSetup(t,[["/rest/v1/razorpay_webhook_events",[]],["/rest/v1/registration_payment_orders",[]]]);
+  const deliver = body => webhook(new Request("https://app.invalid/", {method:"POST",body,headers:{
+    "x-razorpay-event-id":"test","x-razorpay-signature":signature(body,process.env.RAZORPAY_WEBHOOK_SECRET),
+  }}));
+  assert.equal((await deliver("x".repeat(1024*1024+1))).status,413);
+  const capture = p => JSON.stringify({event:"payment.captured",payload:{payment:{entity:p}}});
+  assert.equal((await deliver(capture({...payment,id:10}))).status,400);
+  assert.equal((await deliver(capture(payment))).status,503);
+  assert.equal(calls.length,2);
+});
+
+test("oversized signup stops before identity lookup", async t => {
+  const calls = mockProvider(t,[]);
+  assert.equal((await register(request({...input,padding:"x".repeat(8193)}))).status,400);
+  assert.equal(calls.length,1);
+});
+
+test("private status endpoints request only the current user's submission, without grading or storage fields", async t => {
+  const responses = [["/rest/v1/users",[profile]],["/rest/v1/registrations",[{id:"mine",submission:{id:"entry"}}]]];
+  const calls = mockProvider(t,[...responses,...responses]);
+  for (const get of [registrationStatus,ownSubmission]) {
+    const response = await get(authenticated(),params);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get("cache-control"),/no-store/);
+    const { query } = calls.at(-1);
+    assert.equal(query.get("userId"),"eq.profile");
+    assert.equal(query.get("hackathonId"),"eq.event");
+    assert.doesNotMatch(query.get("select"),/zipPath|score|adminFeedback|\*/);
+  }
+});
+
+test("legacy copy migration checks bytes and only links the same source version", async t => {
+  const { verifyAndLink } = await import("../../scripts/verify-migration.ts");
+  const row = {id:"item",zipPath:"uploads/old.zip"};
+  const copy = {id:"item",zipPath:"supabase:new.zip"};
+  const calls = mockProvider(t,[["/rest/v1/submissions",[]],["/rest/v1/submissions",[copy]]]);
+  const run = bytes => verifyAndLink("https://mock.invalid",randomUUID(),row,copy.zipPath,Buffer.from("fixture"),async () => Buffer.from(bytes));
+  await assert.rejects(run("different"),/verification/);
+  assert.equal(calls.length,0);
+  await assert.rejects(run("fixture"),/not confirmed/);
+  await run("fixture");
+  for (const call of calls) {
+    assert.equal(call.method,"PATCH");
+    assert.equal(call.query.get("zipPath"),"eq."+row.zipPath);
+    assert.equal(call.query.get("id"),"eq.item");
+  }
+});
+
 test("a missing payment mode fails closed", async t => {
   const calls = paymentSetup(t, []);
   assert.equal(await reconcileOrder({ ...oldOrder, paymentMode: undefined }), "review");
@@ -456,8 +605,7 @@ test("INR 1 test checkout losing the last seat refunds once through a signed pro
     [ledger, [{ ...processing, status: "REFUNDED" }]], [events, [{ eventId: "refund-test" }]],
     [events, [{ eventId: "refund-test" }]],
   ]);
-  const req = authenticated();
-  req.json = async () => ({
+  const req = authenticated({
     razorpay_order_id: paid.order_id, razorpay_payment_id: paid.id,
     razorpay_signature: signature(paid.order_id + "|" + paid.id, process.env.RAZORPAY_KEY_SECRET),
   });

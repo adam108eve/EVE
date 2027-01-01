@@ -1,17 +1,25 @@
+import { z } from "zod";
 import { alertAdmin } from "@/lib/alerts";
 import { boundedBody, BodyError } from "@/lib/limits";
 import { syncRefund } from "@/lib/reconcilePayments";
 import { NextRequest, NextResponse } from "next/server";
 import { dbInsert, dbOne } from "@/lib/supabase-db";
-import { requiresRefund, completePaidRegistration, refundIfRequired, type CapturedPayment } from "@/lib/registrationPayments";
+import { requiresRefund, completePaidRegistration, refundIfRequired } from "@/lib/registrationPayments";
 import { checkoutMode, verifyWebhookSignature } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
-type RazorpayEvent = {
-  event?: string;
-  payload?: { refund?: { entity?: { payment_id?: string } }; payment?: { entity?: CapturedPayment } };
-};
+const webhookSchema = z.object({
+  event: z.string().min(1).max(128),
+  payload: z.object({
+    refund: z.object({ entity: z.object({ payment_id: z.string().max(128) }) }).optional(),
+    payment: z.object({ entity: z.object({
+      id: z.string().max(128).regex(/^pay_[A-Za-z0-9]+$/),
+      order_id: z.string().max(128).regex(/^order_[A-Za-z0-9]+$/).nullable(),
+      amount: z.number().int().positive(), currency: z.string().length(3), status: z.string(),
+    }) }).optional(),
+  }).optional(),
+});
 
 export async function POST(req: NextRequest) {
   let rawBody: Buffer;
@@ -25,8 +33,8 @@ export async function POST(req: NextRequest) {
   if (!signature || !eventId || eventId.length > 255) return NextResponse.json({ error: "Missing or invalid webhook headers." }, { status: 400 });
   if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) return NextResponse.json({ error: "Invalid webhook signature." }, { status: 400 });
 
-  let event: RazorpayEvent;
-  try { event = JSON.parse(rawBody.toString("utf8")) as RazorpayEvent; }
+  let event: z.infer<typeof webhookSchema>;
+  try { event = webhookSchema.parse(JSON.parse(rawBody.toString("utf8"))); }
   catch { return NextResponse.json({ error: "Invalid webhook body." }, { status: 400 }); }
 
   try {
@@ -48,21 +56,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Incomplete captured payment event." }, { status: 400 });
       }
       const attempt = await dbOne<{ amountPaise: number; currency: string }>("registration_payment_orders", { orderId: payment.order_id });
-      if (attempt) {
-        if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
-        try { await completePaidRegistration(payment); }
-        catch (error) {
-          if (requiresRefund(error)) {
-            await refundIfRequired(payment);
-          } else {
-            throw error;
-          }
-        }
-      } else {
-        // Never acknowledge an untracked capture. Retry if the insert was delayed.
+      if (!attempt) {
         alertAdmin("payment");
-        console.error("Captured payment has no matching EVE order. Reconcile the provider ledger.");
-        return NextResponse.json({ error: "Order reconciliation pending" }, { status: 503 });
+        return NextResponse.json({ error: "Order unavailable." }, { status: 503 });
+      }
+      if (payment.amount !== attempt.amountPaise || payment.currency !== attempt.currency) return NextResponse.json({ error: "Captured payment does not match order." }, { status: 400 });
+      try { await completePaidRegistration({ ...payment, order_id: payment.order_id }); }
+      catch (error) {
+        if (requiresRefund(error)) {
+          await refundIfRequired({ ...payment, order_id: payment.order_id });
+        } else {
+          throw error;
+        }
       }
     }
 
@@ -74,6 +79,7 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ received: true });
   } catch {
+    console.error("Could not process Razorpay webhook.");
     alertAdmin("payment");
     return NextResponse.json({ error: "Could not process webhook." }, { status: 500 });
   }

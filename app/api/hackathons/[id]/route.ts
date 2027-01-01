@@ -1,9 +1,10 @@
+import { readJson } from "@/lib/requestBody";
+import { publicEvent } from "@/lib/publicEvents";
 import { alertAdmin } from "@/lib/alerts";
-import { eventStatus, type Schedule } from "@/lib/hackathonTiming";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { dbCount, dbOne, dbUpdate, dbSelect } from "@/lib/supabase-db";
-import { hackathonSchema } from "@/lib/validations";
+import { dbUpdate, dbSelect } from "@/lib/supabase-db";
+import { competitionSchema } from "@/lib/validations";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -11,15 +12,15 @@ type Params = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params;
-    const hackathon = await dbOne<Schedule>("hackathons", { id });
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return NextResponse.json({ error: "Invalid event." }, { status: 400 });
+    const hackathon = await publicEvent(id);
     if (!hackathon) return NextResponse.json({ error: "Not found." }, { status: 404 });
-    const [registrationCount, announcements] = await Promise.all([
-      dbCount("registrations", { hackathonId: id }),
-      dbSelect("announcements", { select: "*", hackathonId: `eq.${id}`, order: "createdAt.desc" }),
-    ]);
-    return NextResponse.json({ ...hackathon, status: eventStatus(hackathon), announcements, _count: { registrations: registrationCount } });
-  } catch (error) {
-    console.error(error);
+    const announcements = await dbSelect("announcements", {
+      select: "id,title,body,createdAt", hackathonId: `eq.${id}`, order: "createdAt.desc",
+    });
+    return NextResponse.json({ ...hackathon, announcements });
+  } catch {
+    console.error("Request failed at /api/hackathons/[id].");
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
 }
@@ -32,8 +33,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
   try {
     const { id } = await params;
-    const body = await req.json();
-    const parsed = hackathonSchema.safeParse(body);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return NextResponse.json({ error: "Invalid event." }, { status: 400 });
+    const body = await readJson(req);
+    const parsed = competitionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
@@ -42,7 +44,13 @@ export async function PUT(req: NextRequest, { params }: Params) {
     alertAdmin("admin");
     return NextResponse.json(rows[0]);
   } catch (error) {
-    console.error(error);
+    if (error && typeof error === "object" && "code" in error && error.code === "P1003") {
+      return NextResponse.json({ error: "Pilot capacity is locked." }, { status: 409 });
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "P1002") {
+      return NextResponse.json({ error: "Event terms or final grades are locked." }, { status: 409 });
+    }
+    console.error("Request failed at /api/hackathons/[id].");
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
 }

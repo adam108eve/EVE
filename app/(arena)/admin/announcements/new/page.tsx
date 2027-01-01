@@ -11,10 +11,10 @@ export default async function NewAnnouncementPage() {
 
   return (
     <div className="flex flex-col">
-      <main className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-10">
-        <Link href="/admin" className="text-stone-400 hover:text-amber-400 text-sm">← Admin panel</Link>
+      <main id="main" tabIndex={-1} className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-10">
+        <Link href="/admin" className="text-gray-400 hover:text-amber-400 text-sm">← Admin panel</Link>
         <h1 className="text-3xl font-semibold tracking-tight text-white mt-3">Post an announcement</h1>
-        <p className="text-stone-400 mt-2 mb-7">Share an update with participants.</p>
+        <p className="text-gray-400 mt-2 mb-7">Keep names, attendance figures, rankings and prize totals out of announcements.</p>
         <AnnouncementForm hackathons={hackathons} />
       </main>
     </div>

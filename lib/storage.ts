@@ -3,7 +3,7 @@ import { boundedBody } from "./limits";
 import { createHash, randomUUID } from "node:crypto";
 import { ZIP_LIMIT as MAX_SIZE } from "./submissionUpload";
 import path from "node:path";
-import { supabaseHeaders } from "./supabase-headers";
+import { assertProductionServiceKey, supabaseHeaders } from "./supabase-headers";
 import fs from "node:fs/promises";
 import { nanoid } from "nanoid";
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -25,6 +25,7 @@ async function observeStorage<T>(run: () => Promise<T>) {
 }
 
 function assertSupabaseStorageConfig() {
+  assertProductionServiceKey(supabaseServiceKey);
   if (!supabaseUrl || !supabaseServiceKey) {
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for private Supabase Storage.");
   }
