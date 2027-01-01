@@ -36,15 +36,32 @@ def restore():
             sql("CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;")
             for file in sorted(Path('supabase/migrations').glob('*.sql')):
                 run('psql','-X','-q','-v','ON_ERROR_STOP=1','-f',str(file))
-            # Archive import only in this brand new, network-disabled cluster.
-            # Preserve historical scores/timestamps and keep FK and unique checks.
+            # Restore as PostgreSQL does: schema, archived rows, then indexes,
+            # constraints and triggers. Historical entries are not new signups.
+            archive = temp + '/schema.dump'
+            run('pg_dump','-Fc','--schema-only','-f',archive)
+            run('createdb','restored')
+            os.environ['PGDATABASE'] = 'restored'
+            def schema(section):
+                run('pg_restore','-e','-d','restored','--section='+section,archive)
+            schema('pre-data')
             queries = ['BEGIN;', 'CREATE TEMP TABLE payload(b text);', 'COPY payload FROM STDIN;',source.decode(),'\\.',
-                       "CREATE TEMP TABLE src AS SELECT convert_from(decode(b,'base64'),'UTF8')::jsonb AS v FROM payload;",
-                       'ALTER TABLE submissions DISABLE TRIGGER guard_submission_version;']
+                       "CREATE TEMP TABLE src AS SELECT convert_from(decode(b,'base64'),'UTF8')::jsonb AS v FROM payload;"]
             for t in tables:
-                queries.append(f"INSERT INTO {t} SELECT * FROM jsonb_populate_recordset(null::{t}, (SELECT v->'{t}' FROM src));")
-            queries.extend(['ALTER TABLE submissions ENABLE TRIGGER guard_submission_version;', 'COMMIT;'])
+                if not data[t]: continue
+                # Earlier backups omit new fields. Let their schema defaults apply.
+                columns = sql(f"""SELECT string_agg(quote_ident(attname), ',' ORDER BY attnum)
+                    FROM pg_attribute WHERE attrelid='{t}'::regclass AND attnum>0 AND NOT attisdropped""")
+                fields = [field for field in columns.split(',') if field.strip('"') in data[t][0]]
+                if not fields or any(row.keys()!=data[t][0].keys() for row in data[t]): raise ValueError(t)
+                names = ','.join(fields)
+                queries.append(f"INSERT INTO {t} ({names}) SELECT {names} FROM jsonb_populate_recordset(null::{t}, (SELECT v->'{t}' FROM src));")
+            queries.append('COMMIT;')
             sql('\n'.join(queries))
+            schema('post-data')
+            if sql("""SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled='O'
+                       AND tgname IN ('guard_submission_version','guard_pilot_event','check_registration_capacity')""")!='3':
+                raise ValueError('Missing restore triggers')
             for t in tables:
                 order = 'id' if t!='razorpay_webhook_events' else 'eventId'
                 recovered=json.loads(sql(f"""SELECT coalesce(json_agg(t ORDER BY "{order}"),'[]') FROM {t} t;"""))
